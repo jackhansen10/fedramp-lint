@@ -1,0 +1,141 @@
+# fedramp-lint
+
+Check FedRAMP 20x machine-readable package files before you submit them, and get
+findings you can act on: the file, line and field, what is wrong in plain English, and
+the FedRAMP rule behind it.
+
+FedRAMP 20x packages are JSON documents described by FedRAMP's published
+[schemas](https://github.com/FedRAMP/schemas) and
+[Consolidated Rules](https://github.com/FedRAMP/rules). A schema validator tells you
+that `/keySecurityIndicators/2/ksiId` failed. It can't tell you that `KSI-IAM-APN` is
+a typo for `KSI-IAM-APM`, that a Class A record is missing one of the three required
+KSIs, or that a parser will silently drop one of two `ksiTests` keys. This does.
+
+It runs offline against bundled copies of FedRAMP's data, has one dependency
+(`jsonschema`), and fits into CI with exit codes and SARIF output.
+
+## Quick start
+
+Requires Python 3.11 or newer. It isn't on PyPI yet, so install it from a checkout of
+this repository:
+
+```console
+$ pipx install .
+$ fedramp-lint path/to/package/
+```
+
+Point it at files or directories. In a directory it lints every `*.json` file it
+recognizes as a FedRAMP document and skips the rest.
+
+```console
+$ fedramp-lint examples/broken/security-decision-record.json --class A
+examples/broken/security-decision-record.json:5:20: error: metadata.lastUpdated: Last updated 2062-11-30T16:20:00Z is in the future. [future-date]
+examples/broken/security-decision-record.json:11:34: error: fedRampRequirements[0].frrImplementationStatus: Requirement Implementation Status "implemented" is not an allowed value. Did you mean "Implemented"? [schema]
+examples/broken/security-decision-record.json:19:29: warning: fedRampRequirements[1].frrImplementation[0]: Text still contains the placeholder "TODO". [placeholder-text]
+examples/broken/security-decision-record.json:22:28: error: keySecurityIndicators: Missing 1 of the 3 KSIs required for Class A: KSI-CNA-RNT. [ksi-coverage]
+examples/broken/security-decision-record.json:22:28: error: keySecurityIndicators: Class A records must also address at least 5 optional KSIs of the provider's choice (FRC-CLA-KSI); this one addresses 0. [ksi-coverage]
+examples/broken/security-decision-record.json:29:24: error: keySecurityIndicators[0].ksiValidation: KSI-CMT-LMC has no ksiValidation statement. [missing-statement]
+examples/broken/security-decision-record.json:36:31: error: keySecurityIndicators[0].ksiEvidence[0].evidenceLocation: Evidence Location "evidence/change-reconciliation-2026-11.json" is not a full URI with a scheme, such as https://example.com/page. [schema]
+examples/broken/security-decision-record.json:53:9: warning: keySecurityIndicators[1].ksiEvidence[0]: Evidence has neither an evidenceLocation nor evidenceText. [empty-evidence]
+examples/broken/security-decision-record.json:60:16: error: keySecurityIndicators[2].ksiId: "KSI-IAM-APN" is not a KSI in FedRAMP CR26.v33. Did you mean "KSI-IAM-APM"? [unknown-id]
+examples/broken/security-decision-record.json:73:16: error: keySecurityIndicators[3].ksiId: "KSI-SVC-SIN" is already described in keySecurityIndicators[1]. [duplicate-entry]
+examples/broken/security-decision-record.json:80:19: error: keySecurityIndicators[3].ksiTests: Key "ksiTests" appears more than once in this object. JSON parsers keep only one of the values, so the others are silently lost. [duplicate-key]
+9 errors, 2 warnings in 1 file.
+```
+
+[`examples/broken`](examples/broken) has a broken overview to go with that record, and
+[`examples/valid`](examples/valid) shows a clean Class A package.
+
+The exit code is 0 when nothing reaches the `--fail-on` severity (`error` by default),
+1 when something does, and 2 for a usage error.
+
+## What it checks
+
+Every FedRAMP document type with a published schema is validated against it. The
+Security Decision Record (SDR) also gets the checks that need FedRAMP's rules.
+
+| Rule | Severity | Checks that | Source |
+| --- | --- | --- | --- |
+| `schema` | error | The document matches FedRAMP's JSON Schema for its type. | [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
+| `duplicate-key` | error | No object repeats a key. | RFC 8259, section 4 |
+| `placeholder-text` | warning | No text is left as TODO, TBD, FIXME, lorem ipsum or `<insert ...>`. | SDR-CSO-FRR, SDR-CSX-KSI |
+| `unknown-id` | error | Every FedRAMP Rule (FRR) and KSI ID exists, with a suggestion for typos. | SDR-CSO-FRR, SDR-CSX-KSI |
+| `unknown-control` | warning | Every control ID is in FedRAMP's Rev5 control list. `AC-2(1)` and `AC-02-01` both work. | SDR-CSF-CTF |
+| `duplicate-entry` | error | Each rule, KSI and control appears once. | SDR-CSO-FRR |
+| `ksi-coverage` | error | A 20x record covers every KSI its class requires, and a Class A record also covers 5 optional ones. | SDR-CSX-KSI, FRC-CLA-KSI |
+| `missing-statement` | error | Each KSI has implementation and validation statements, and each rule has the statements its class calls for. | SDR-CSO-FRR, SDR-CSX-KSI |
+| `empty-evidence` | warning | Every piece of evidence has a location or inline text. | SDR-CSO-FRR |
+| `future-date` | error | No last-updated date is in the future. | SDR-CSO-MTD |
+| `stale-evidence` | warning | Evidence was updated within `--max-evidence-age` days. Off unless you set it. | SDR-CSX-KSI |
+
+Two problems with a file as a whole are always reported: `json-syntax`, with the line
+and column of the error, and `document-type`, for a file you named that isn't
+recognizably a FedRAMP document.
+
+`fedramp-lint --list-rules` prints the same list.
+
+### Certification type and class
+
+`ksi-coverage` and `missing-statement` depend on the certification type (20x or Rev5)
+and class (A to D). They're read from the Certification Package Overview when you lint
+it alongside the SDR, or you can pass `--type` and `--class`. When the class is
+unknown, coverage isn't checked and you get a note saying so.
+
+### Document types
+
+Each file's type comes from its `$schema` property when that names a FedRAMP schema,
+and otherwise from its top-level keys. Detection from keys is a best guess, so give
+your documents a `$schema` or pass `--document-type`.
+
+## Options
+
+```text
+--class {A,B,C,D}        certification class (default: from the package overview)
+--type {20x,Rev5}        certification type (default: from the package overview)
+--document-type TYPE     treat every file as this document type
+--format {text,json,sarif}
+--fail-on {error,warning,note}
+--disable RULE[,RULE]    turn rules off (repeatable)
+--max-evidence-age DAYS  warn about evidence older than DAYS days
+--rules FILE             use a newer fedramp-consolidated-rules.json
+--list-rules
+```
+
+## In CI
+
+```yaml
+- run: fedramp-lint package/ --format sarif > fedramp-lint.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: fedramp-lint.sarif
+```
+
+With the SARIF uploaded, findings show up as code scanning alerts on the lines they
+point at. `--format json` gives the same findings as plain JSON for other tools.
+
+## FedRAMP data
+
+The schemas and the Consolidated Rules (release CR26.v33) are bundled, so results
+don't change under you and nothing is fetched at run time.
+[PROVENANCE.md](src/fedramp_lint/data/PROVENANCE.md) records the exact commits. If
+FedRAMP publishes a rules release before this tool catches up, pass it with `--rules`.
+
+This project isn't affiliated with or endorsed by FedRAMP or GSA. A clean run doesn't
+mean a package meets FedRAMP's requirements. It catches the mistakes a machine can
+catch, so reviewers can spend their time on the rest.
+
+## Development
+
+```console
+$ uv sync
+$ uv run pytest
+$ uv run ruff check && uv run mypy
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a check.
+
+## License
+
+[Apache-2.0](LICENSE). The bundled FedRAMP data is a US government work in the public
+domain.
