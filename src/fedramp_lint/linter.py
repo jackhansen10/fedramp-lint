@@ -64,9 +64,10 @@ def lint(paths: Sequence[Path], options: Options) -> list[Finding]:
                 )
             )
 
+    rules = options.rules or ruleset.bundled()
     context = Context(
-        ruleset=options.rules or ruleset.bundled(),
-        profile=_profile(options.profile, documents),
+        ruleset=rules,
+        profile=_profile(options.profile, documents, rules),
         today=options.today,
         max_evidence_age=options.max_evidence_age,
     )
@@ -107,23 +108,26 @@ def _collect(paths: Sequence[Path]) -> Iterator[tuple[Path, bool]]:
             yield path, True
 
 
-def _profile(given: Profile, documents: Sequence[Document]) -> Profile:
+def _profile(given: Profile, documents: Sequence[Document], rules: ruleset.Ruleset) -> Profile:
     """Fill in whatever the user didn't specify from the package's own overview."""
-    overviews = [
-        doc.data.get("serviceIdentification")
+    identifications = [
+        entry
         for doc in documents
         if doc.type.key == catalog.CERTIFICATION_PACKAGE_OVERVIEW and isinstance(doc.data, dict)
+        if isinstance(entry := doc.data.get("serviceIdentification"), dict)
     ]
-    identifications = [entry for entry in overviews if isinstance(entry, dict)]
 
     def agreed(key: str, allowed: Sequence[str]) -> str | None:
         values = {_choice(entry.get(key), allowed) for entry in identifications}
         return values.pop() if len(values) == 1 else None
 
-    return Profile(
-        type=_choice(given.type, ruleset.TYPES) or agreed("certificationType", ruleset.TYPES),
-        cls=_choice(given.cls, ruleset.CLASSES) or agreed("certificationClass", ruleset.CLASSES),
-    )
+    cert_type = _choice(given.type, ruleset.TYPES) or agreed("certificationType", ruleset.TYPES)
+    cls = _choice(given.cls, ruleset.CLASSES) or agreed("certificationClass", ruleset.CLASSES)
+    if cert_type is None and cls is not None:
+        # Some classes exist for only one type, such as Class D for Rev5.
+        types = [t for t, classes in rules.classes_by_type.items() if cls in classes]
+        cert_type = types[0] if len(types) == 1 else None
+    return Profile(type=cert_type, cls=cls)
 
 
 def _choice(value: object, allowed: Sequence[str]) -> str | None:

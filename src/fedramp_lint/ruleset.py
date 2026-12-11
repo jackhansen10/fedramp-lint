@@ -28,11 +28,10 @@ _CONTROL_ID = re.compile(
 @dataclass(frozen=True)
 class Indicator:
     id: str
-    name: str
     force_by_class: Mapping[str, str]
 
     def force(self, cls: str) -> str | None:
-        return self.force_by_class.get(cls.upper())
+        return self.force_by_class.get(cls)
 
 
 @dataclass(frozen=True)
@@ -111,4 +110,4 @@ def _indicator(indicator_id: str, entry: Mapping[str, Any]) -> Indicator:
         force = overrides.get(cls.lower(), {}).get("force", entry.get("force"))
         if force:
             forces[cls] = force
-    return Indicator(indicator_id, entry["name"], forces)
+    return Indicator(indicator_id, forces)

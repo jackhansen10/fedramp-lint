@@ -6,7 +6,7 @@ import difflib
 import json
 import re
 from collections.abc import Iterator, Mapping
-from datetime import date, datetime
+from datetime import datetime
 from functools import cache
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,7 +17,6 @@ from referencing import Registry, Resource
 from . import catalog
 from .model import JsonPath
 
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DATE_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", re.I)
 _URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*$")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -38,18 +37,14 @@ _TYPE_NAMES = {
     "null": "null",
 }
 _ENUM_LISTING_LIMIT = 8
+_QUOTE_LIMIT = 60
+
+# These are the only formats FedRAMP's schemas use. jsonschema checks "date" itself,
+# but needs optional packages for the others, so they're checked here.
+_FORMAT_CHECKER = FormatChecker(formats=("date",))
 
 
-def _is_date(value: object) -> bool:
-    if not isinstance(value, str):
-        return True
-    try:
-        date.fromisoformat(value)
-    except ValueError:
-        return False
-    return bool(_DATE.match(value))
-
-
+@_FORMAT_CHECKER.checks("date-time")
 def _is_date_time(value: object) -> bool:
     if not isinstance(value, str):
         return True
@@ -60,6 +55,7 @@ def _is_date_time(value: object) -> bool:
     return bool(_DATE_TIME.match(value))
 
 
+@_FORMAT_CHECKER.checks("uri")
 def _is_uri(value: object) -> bool:
     if not isinstance(value, str):
         return True
@@ -71,17 +67,9 @@ def _is_uri(value: object) -> bool:
     return bool(parts.netloc) if parts.scheme.lower() in ("http", "https") else True
 
 
+@_FORMAT_CHECKER.checks("email")
 def _is_email(value: object) -> bool:
     return not isinstance(value, str) or bool(_EMAIL.match(value))
-
-
-# jsonschema leans on optional third-party packages for most formats. These four are
-# the only ones FedRAMP's schemas use, and they are simple enough to check here.
-_FORMAT_CHECKER = FormatChecker(formats=())
-_FORMAT_CHECKER.checks("date")(_is_date)
-_FORMAT_CHECKER.checks("date-time")(_is_date_time)
-_FORMAT_CHECKER.checks("uri")(_is_uri)
-_FORMAT_CHECKER.checks("email")(_is_email)
 
 
 @cache
@@ -191,6 +179,6 @@ def _json_type(value: object) -> str:
     return "null"
 
 
-def _quote(value: object, limit: int = 60) -> str:
+def _quote(value: object) -> str:
     text = json.dumps(value, ensure_ascii=False)
-    return text if len(text) <= limit else text[: limit - 4] + '..."'
+    return text if len(text) <= _QUOTE_LIMIT else text[: _QUOTE_LIMIT - 4] + '..."'

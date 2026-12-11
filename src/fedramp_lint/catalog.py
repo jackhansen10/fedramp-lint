@@ -24,10 +24,6 @@ class DocumentType:
     schema: Mapping[str, Any]
 
     @property
-    def title(self) -> str:
-        return str(self.schema["title"])
-
-    @property
     def properties(self) -> frozenset[str]:
         return frozenset(self.schema.get("properties", {}))
 

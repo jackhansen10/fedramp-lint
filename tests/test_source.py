@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,12 @@ def test_non_utf8_file_is_a_source_error(tmp_path: Path) -> None:
         load(path)
 
 
-def test_deep_nesting_is_a_source_error() -> None:
-    with pytest.raises(SourceError, match="nested more than"):
-        parse("[" * 700 + "]" * 700, Path("deep.json"))
+@pytest.mark.parametrize("depth", [65, 100_000])
+def test_deep_nesting_is_a_source_error(depth: int) -> None:
+    with pytest.raises(SourceError, match="nested more than 64 levels") as error:
+        parse('{"a": ' + "[" * depth + "]" * depth + "}", Path("deep.json"))
+    assert (error.value.line, error.value.column) == (1, 70)
+
+
+def test_brackets_inside_strings_do_not_count_as_nesting() -> None:
+    assert parse(json.dumps({"text": "[" * 100}), Path("text.json")).data == {"text": "[" * 100}

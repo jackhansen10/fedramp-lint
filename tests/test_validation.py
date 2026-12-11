@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from fedramp_lint import catalog
+from fedramp_lint.model import format_path
 from fedramp_lint.validation import validate
 
 CPO = catalog.document_types()[catalog.CERTIFICATION_PACKAGE_OVERVIEW]
@@ -14,7 +15,7 @@ SDR = catalog.document_types()[catalog.SECURITY_DECISION_RECORD]
 
 
 def messages(data: object, doc_type: catalog.DocumentType = CPO) -> dict[str, str]:
-    return {".".join(map(str, path)): message for path, message in validate(data, doc_type)}
+    return {format_path(path): message for path, message in validate(data, doc_type)}
 
 
 def test_valid_examples_pass(cpo: dict[str, Any], sdr: dict[str, Any]) -> None:
@@ -50,13 +51,13 @@ def test_wrong_type(cpo: dict[str, Any]) -> None:
 )
 def test_enum_suggests_the_closest_value(cpo: dict[str, Any], value: str, hint: str) -> None:
     cpo["serviceProperties"]["serviceType"] = [value]
-    message = messages(cpo)["serviceProperties.serviceType.0"]
+    message = messages(cpo)["serviceProperties.serviceType[0]"]
     assert message == f'Value "{value}" is not an allowed value. {hint}'
 
 
 def test_long_enums_are_not_listed(cpo: dict[str, Any]) -> None:
     cpo["serviceProperties"]["businessCategory"] = ["Basket Weaving"]
-    message = messages(cpo)["serviceProperties.businessCategory.0"]
+    message = messages(cpo)["serviceProperties.businessCategory[0]"]
     assert message.endswith("See the schema for the 36 allowed values.")
 
 
@@ -69,21 +70,19 @@ def test_conditional_rule_explains_why(cpo: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("value", "valid"),
-    [
-        ("https://ledger.example.com", True),
-        ("urn:uuid:6e8bc430-9c3a-11d9-9669-0800200c9a66", True),
-        ("ledger.example.com", False),
-        ("https://", False),
-        ("https://ledger.example.com/a b", False),
-    ],
+    "value", ["https://ledger.example.com", "urn:uuid:6e8bc430-9c3a-11d9-9669-0800200c9a66"]
 )
-def test_uri_format(cpo: dict[str, Any], value: str, valid: bool) -> None:
+def test_valid_uri(cpo: dict[str, Any], value: str) -> None:
     cpo["serviceIdentification"]["website"] = value
-    found = messages(cpo).get("serviceIdentification.website")
-    assert (found is None) == valid
-    if found:
-        assert "is not a full URI with a scheme" in found
+    assert messages(cpo) == {}
+
+
+@pytest.mark.parametrize(
+    "value", ["ledger.example.com", "https://", "https://ledger.example.com/a b"]
+)
+def test_invalid_uri(cpo: dict[str, Any], value: str) -> None:
+    cpo["serviceIdentification"]["website"] = value
+    assert "is not a full URI with a scheme" in messages(cpo)["serviceIdentification.website"]
 
 
 @pytest.mark.parametrize(
@@ -106,7 +105,7 @@ def test_date_time_format(sdr: dict[str, Any], value: str, valid: bool) -> None:
 )
 def test_date_format(sdr: dict[str, Any], value: str, valid: bool) -> None:
     sdr["keySecurityIndicators"][0]["ksiEvidence"][0]["lastUpdated"] = value
-    path = "keySecurityIndicators.0.ksiEvidence.0.lastUpdated"
+    path = "keySecurityIndicators[0].ksiEvidence[0].lastUpdated"
     assert (path not in messages(sdr, SDR)) == valid
 
 

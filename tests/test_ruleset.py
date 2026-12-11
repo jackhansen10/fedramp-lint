@@ -56,5 +56,5 @@ def test_class_entry_overrides_and_inherits_force() -> None:
         }
     )
     indicator = rules.indicators["KSI-THM-ONE"]
-    assert (indicator.force("A"), indicator.force("b")) == ("MAY", "MUST")
+    assert (indicator.force("A"), indicator.force("B")) == ("MAY", "MUST")
     assert rules.controls == frozenset()

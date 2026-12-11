@@ -11,7 +11,7 @@ from .checks import CHECKS, Profile
 from .linter import Options, lint
 from .model import Severity
 
-EXIT_OK, EXIT_FINDINGS, EXIT_USAGE = 0, 1, 2
+EXIT_OK, EXIT_FINDINGS = 0, 1  # argparse exits with 2 on a usage error
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -71,7 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--type",
-        choices=("20x", "Rev5"),
+        choices=ruleset.TYPES,
         help="certification type (default: read from the Certification Package Overview)",
     )
     parser.add_argument(
@@ -88,7 +88,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--fail-on",
-        choices=("error", "warning", "note"),
+        choices=[str(severity) for severity in sorted(Severity, reverse=True)],
         default="error",
         help="lowest severity that makes the exit code 1 (default: error)",
     )

@@ -11,8 +11,8 @@ that `/keySecurityIndicators/2/ksiId` failed. It can't tell you that `KSI-IAM-AP
 a typo for `KSI-IAM-APM`, that a Class A record is missing one of the three required
 KSIs, or that a parser will silently drop one of two `ksiTests` keys. This does.
 
-It runs offline against bundled copies of FedRAMP's data, has one dependency
-(`jsonschema`), and fits into CI with exit codes and SARIF output.
+It runs offline against bundled copies of FedRAMP's data, depends only on
+`jsonschema`, and fits into CI with exit codes and SARIF output.
 
 ## Quick start
 
@@ -89,6 +89,8 @@ your documents a `$schema` or pass `--document-type`.
 
 ## Options
 
+`fedramp-lint --help` has the full list. The ones you'll use most:
+
 ```text
 --class {A,B,C,D}        certification class (default: from the package overview)
 --type {20x,Rev5}        certification type (default: from the package overview)
@@ -98,7 +100,6 @@ your documents a `$schema` or pass `--document-type`.
 --disable RULE[,RULE]    turn rules off (repeatable)
 --max-evidence-age DAYS  warn about evidence older than DAYS days
 --rules FILE             use a newer fedramp-consolidated-rules.json
---list-rules
 ```
 
 ## In CI
@@ -125,15 +126,10 @@ This project isn't affiliated with or endorsed by FedRAMP or GSA. A clean run do
 mean a package meets FedRAMP's requirements. It catches the mistakes a machine can
 catch, so reviewers can spend their time on the rest.
 
-## Development
+## Contributing
 
-```console
-$ uv sync
-$ uv run pytest
-$ uv run ruff check && uv run mypy
-```
-
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a check.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup and how to add a
+check.
 
 ## License
 

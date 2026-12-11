@@ -83,12 +83,14 @@ def sarif(findings: Sequence[Finding], rules_release: str) -> str:
         {"id": rule, "shortDescription": {"text": summary}} for rule, summary in _FILE_RULES.items()
     ]
     index = {descriptor["id"]: position for position, descriptor in enumerate(descriptors)}
+    root = Path.cwd().resolve()
+    artifacts = {f.file: _artifact_location(f.file, root) for f in findings}
 
     results = []
     for f in findings:
         location: dict[str, object] = {
             "physicalLocation": {
-                "artifactLocation": _artifact_location(f.file),
+                "artifactLocation": artifacts[f.file],
                 "region": {"startLine": f.line or 1, "startColumn": f.column or 1},
             }
         }
@@ -117,7 +119,7 @@ def sarif(findings: Sequence[Finding], rules_release: str) -> str:
                         "properties": {"rulesRelease": rules_release},
                     }
                 },
-                "originalUriBaseIds": {_SRCROOT: {"uri": Path.cwd().as_uri() + "/"}},
+                "originalUriBaseIds": {_SRCROOT: {"uri": root.as_uri() + "/"}},
                 "results": results,
             }
         ],
@@ -125,11 +127,11 @@ def sarif(findings: Sequence[Finding], rules_release: str) -> str:
     return json.dumps(log, indent=2) + "\n"
 
 
-def _artifact_location(file: str) -> dict[str, str]:
-    """A URI relative to the working directory, which is how code scanning wants it."""
+def _artifact_location(file: str, root: Path) -> dict[str, str]:
+    """A URI relative to ``root``, which is how code scanning wants it."""
     path = Path(file).resolve()
     try:
-        relative = path.relative_to(Path.cwd().resolve())
+        relative = path.relative_to(root)
     except ValueError:
         return {"uri": path.as_uri()}
     return {"uri": quote(relative.as_posix()), "uriBaseId": _SRCROOT}

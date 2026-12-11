@@ -21,6 +21,7 @@ from .model import JsonPath
 # input from exhausting Python's recursion limit in the parser or the checks.
 MAX_DEPTH = 64
 
+_BRACKET = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')
 _WHITESPACE = re.compile(r"[ \t\n\r]*")
 _DECODER = json.JSONDecoder()
 
@@ -35,7 +36,6 @@ class SourceError(Exception):
 @dataclass
 class SourceFile:
     path: Path
-    text: str
     data: Any
     offsets: dict[JsonPath, int] = field(repr=False)
     duplicate_keys: list[JsonPath]
@@ -49,11 +49,7 @@ class SourceFile:
         """1-based line and column of the value at ``path``, or its nearest ancestor."""
         while path not in self.offsets:
             path = path[:-1]
-        return self.position_of_offset(self.offsets[path])
-
-    def position_of_offset(self, offset: int) -> tuple[int, int]:
-        line = bisect.bisect_right(self._line_starts, offset)
-        return line, offset - self._line_starts[line - 1] + 1
+        return _position(self._line_starts, self.offsets[path])
 
 
 def load(path: Path) -> SourceFile:
@@ -67,19 +63,41 @@ def load(path: Path) -> SourceFile:
 
 
 def parse(text: str, path: Path) -> SourceFile:
+    line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    too_deep = _too_deep(text)
+    if too_deep is not None:
+        message = f"JSON is nested more than {MAX_DEPTH} levels deep."
+        raise SourceError(message, *_position(line_starts, too_deep))
     try:
         data = json.loads(text, parse_constant=_reject_constant)
     except json.JSONDecodeError as exc:
         raise SourceError(f"Invalid JSON: {exc.msg}.", exc.lineno, exc.colno) from None
     except ValueError as exc:
         raise SourceError(f"Invalid JSON: {exc}.") from None
-    except RecursionError:
-        raise SourceError(f"JSON is nested more than {MAX_DEPTH} levels deep.") from None
 
     indexer = _Indexer(text)
     indexer.value(0, ())
-    line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
-    return SourceFile(path, text, data, indexer.offsets, indexer.duplicates, line_starts)
+    return SourceFile(path, data, indexer.offsets, list(indexer.duplicates), line_starts)
+
+
+def _too_deep(text: str) -> int | None:
+    """The offset of the first bracket deeper than ``MAX_DEPTH``, if there is one."""
+    depth = 0
+    for match in _BRACKET.finditer(text):
+        token = match[0]
+        if token in "[{":
+            depth += 1
+            if depth > MAX_DEPTH:
+                return match.start()
+        elif token in "]}":
+            depth -= 1
+    return None
+
+
+def _position(line_starts: list[int], offset: int) -> tuple[int, int]:
+    """1-based line and column of ``offset``."""
+    line = bisect.bisect_right(line_starts, offset)
+    return line, offset - line_starts[line - 1] + 1
 
 
 def _reject_constant(name: str) -> Any:
@@ -92,14 +110,10 @@ class _Indexer:
     def __init__(self, text: str) -> None:
         self.text = text
         self.offsets: dict[JsonPath, int] = {}
-        self.duplicates: list[JsonPath] = []
+        self.duplicates: dict[JsonPath, None] = {}  # an ordered set
 
     def value(self, pos: int, path: JsonPath) -> int:
         pos = self._skip(pos)
-        if len(path) > MAX_DEPTH:
-            line = self.text.count("\n", 0, pos) + 1
-            column = pos - self.text.rfind("\n", 0, pos)
-            raise SourceError(f"JSON is nested more than {MAX_DEPTH} levels deep.", line, column)
         self.offsets[path] = pos
         char = self.text[pos]
         if char == "{":
@@ -109,8 +123,7 @@ class _Indexer:
         return self._scalar(pos)[1]
 
     def _scalar(self, pos: int) -> tuple[object, int]:
-        value, end = _DECODER.raw_decode(self.text, pos)
-        return value, end
+        return _DECODER.raw_decode(self.text, pos)
 
     def _object(self, pos: int, path: JsonPath) -> int:
         seen: set[str] = set()
@@ -120,8 +133,8 @@ class _Indexer:
         while True:
             key, pos = self._scalar(pos)
             assert isinstance(key, str)
-            if key in seen and (*path, key) not in self.duplicates:
-                self.duplicates.append((*path, key))
+            if key in seen:
+                self.duplicates[(*path, key)] = None
             seen.add(key)
             pos = self._skip(pos) + 1  # the colon
             pos = self._skip(self.value(pos, (*path, key)))

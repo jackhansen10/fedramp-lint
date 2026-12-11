@@ -36,10 +36,12 @@ A few rules keep the output trustworthy:
 
 Add tests to `tests/test_checks.py` that break the valid example in one small way.
 
-## Before you open a pull request
+## Development
 
 ```console
-$ uv run ruff check && uv run ruff format --check
-$ uv run mypy
+$ uv sync
 $ uv run pytest
+$ uv run ruff check && uv run ruff format --check && uv run mypy
 ```
+
+CI runs the same commands on Python 3.11 to 3.13.

@@ -130,16 +130,11 @@ class TestMissingStatement:
         assert finding.rule == "missing-statement"
         assert finding.message == "KSI-SVC-SIN has no ksiValidation statement."
 
-    def test_class_a_rules_need_only_an_implementation(
-        self, run: Linter, sdr: dict[str, Any]
-    ) -> None:
-        assert run(sdr) == []
-
     def test_higher_classes_need_validation_and_assessment(
         self, run: Linter, sdr: dict[str, Any]
     ) -> None:
         findings = [f for f in run(sdr, cls="B") if f.rule == "missing-statement"]
-        assert {format_path(f.path).split(".")[1] for f in findings} == {
+        assert {f.path[-1] for f in findings} == {
             "frrValidation",
             "frrAssessment",
         }

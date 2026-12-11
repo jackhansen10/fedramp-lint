@@ -1,23 +1,16 @@
-"""The checks themselves.
-
-A check is a function that takes a document and the lint context and yields
-``Issue`` objects. Register it with ``@check`` and it runs on every document of
-the types it lists. Checks must not assume the document matches its schema; the
-``schema`` check reports that, and the others should skip what they can't read.
-"""
+"""The checks. CONTRIBUTING.md explains how to write one."""
 
 from __future__ import annotations
 
 import difflib
 import re
-from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from . import catalog
 from .catalog import SECURITY_DECISION_RECORD as SDR
-from .model import JsonPath, Severity
+from .model import JsonPath, Severity, format_path
 from .ruleset import Ruleset, canonical_control_id
 from .source import SourceFile
 from .validation import validate
@@ -27,7 +20,9 @@ from .validation import validate
 CLASS_A_OPTIONAL_KSIS = 5
 CLASS_A_RULE = "FRC-CLA-KSI"
 
-_REQUIRED_BY_SCHEMA = frozenset({"frrImplementation", "ksiImplementation", "ksiValidation"})
+# The lists of rules and KSIs in a record, and the field holding each entry's ID.
+_RULES = ("fedRampRequirements", "frrID")
+_KSIS = ("keySecurityIndicators", "ksiId")
 # TODO and friends only in capitals: lower-case "todo" turns up in real names and URLs.
 _PLACEHOLDER = re.compile(r"\b(?:TODO|TBD|FIXME)\b|(?i:lorem ipsum|[<\[]\s*insert\b)")
 
@@ -151,15 +146,14 @@ def placeholder_text(doc: Document, ctx: Context) -> Iterator[Issue]:
 )
 def unknown_id(doc: Document, ctx: Context) -> Iterator[Issue]:
     lists = (
-        ("fedRampRequirements", "frrID", "FedRAMP Rule", ctx.ruleset.requirements),
-        ("keySecurityIndicators", "ksiId", "KSI", ctx.ruleset.indicators.keys()),
+        (_RULES, "FedRAMP Rule", ctx.ruleset.requirements),
+        (_KSIS, "KSI", ctx.ruleset.indicators.keys()),
     )
-    for list_key, id_key, kind, known in lists:
-        for index, entry in _entries(doc.data, list_key):
-            value = entry.get(id_key)
-            if isinstance(value, str) and value.strip() not in known:
-                message = f'"{value}" is not a {kind} in FedRAMP {ctx.ruleset.release}.'
-                close = difflib.get_close_matches(value.strip().upper(), known, n=1, cutoff=0.75)
+    for (list_key, id_key), kind, known in lists:
+        for index, raw, value in _ids(doc.data, list_key, id_key):
+            if value not in known:
+                message = f'"{raw}" is not a {kind} in FedRAMP {ctx.ruleset.release}.'
+                close = difflib.get_close_matches(value.upper(), known, n=1, cutoff=0.75)
                 if close:
                     message += f' Did you mean "{close[0]}"?'
                 yield Issue((list_key, index, id_key), message)
@@ -196,21 +190,20 @@ def unknown_control(doc: Document, ctx: Context) -> Iterator[Issue]:
 )
 def duplicate_entry(doc: Document, ctx: Context) -> Iterator[Issue]:
     lists: tuple[tuple[str, str, Callable[[str], str | None]], ...] = (
-        ("fedRampRequirements", "frrID", str.strip),
-        ("keySecurityIndicators", "ksiId", str.strip),
+        (*_RULES, str.strip),
+        (*_KSIS, str.strip),
         ("securityControls", "controlId", canonical_control_id),
     )
     for list_key, id_key, normalize in lists:
         first_seen: dict[str, int] = {}
-        for index, entry in _entries(doc.data, list_key):
-            value = entry.get(id_key)
-            key = normalize(value) if isinstance(value, str) else None
+        for index, raw, _ in _ids(doc.data, list_key, id_key):
+            key = normalize(raw)
             if key is None:
                 continue
             if key in first_seen:
+                earlier = format_path((list_key, first_seen[key]))
                 yield Issue(
-                    (list_key, index, id_key),
-                    f'"{value}" is already described in {list_key}[{first_seen[key]}].',
+                    (list_key, index, id_key), f'"{raw}" is already described in {earlier}.'
                 )
             else:
                 first_seen[key] = index
@@ -225,7 +218,6 @@ def duplicate_entry(doc: Document, ctx: Context) -> Iterator[Issue]:
 )
 def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
     profile = ctx.profile
-    classes_20x = ctx.ruleset.classes_by_type["20x"]
     if profile.type == "Rev5":
         return
     path: JsonPath = ("keySecurityIndicators",)
@@ -237,9 +229,7 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
             Severity.NOTE,
         )
         return
-    if profile.cls not in classes_20x:
-        if profile.type is None:
-            return  # a class such as D that only exists for Rev5
+    if profile.cls not in ctx.ruleset.classes_by_type["20x"]:
         yield Issue(
             path,
             f"KSI coverage was not checked because FedRAMP {ctx.ruleset.release} has no "
@@ -248,11 +238,7 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
         )
         return
 
-    present = Counter(
-        ksi_id.strip()
-        for _, entry in _entries(doc.data, "keySecurityIndicators")
-        if isinstance(ksi_id := entry.get("ksiId"), str)
-    )
+    present = {ksi_id for _, _, ksi_id in _ids(doc.data, *_KSIS)}
     required = ctx.ruleset.indicators_with_force(profile.cls, "MUST")
     missing = [indicator.id for indicator in required if indicator.id not in present]
     if missing:
@@ -264,7 +250,7 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
 
     if profile.cls == "A" and CLASS_A_RULE in ctx.ruleset.requirements:
         optional = {i.id for i in ctx.ruleset.indicators.values() if i.force("A") != "MUST"}
-        chosen = len(optional & present.keys())
+        chosen = len(optional & present)
         if chosen < CLASS_A_OPTIONAL_KSIS:
             yield Issue(
                 path,
@@ -288,19 +274,18 @@ def missing_statement(doc: Document, ctx: Context) -> Iterator[Issue]:
     if ctx.profile.cls in ("B", "C", "D"):
         rule_fields += ["frrValidation", "frrAssessment"]
     expectations = (
-        ("fedRampRequirements", "frrID", rule_fields),
-        ("keySecurityIndicators", "ksiId", ["ksiImplementation", "ksiValidation"]),
+        (*_RULES, rule_fields),
+        (*_KSIS, ["ksiImplementation", "ksiValidation"]),
     )
     for list_key, id_key, fields in expectations:
+        required = _required_fields(doc, list_key)
         for index, entry in _entries(doc.data, list_key):
-            name = entry.get(id_key, f"{list_key}[{index}]")
+            name = entry.get(id_key) or format_path((list_key, index))
             for field in fields:
-                statements = entry.get(field, [])
-                if field not in entry and field in _REQUIRED_BY_SCHEMA:
+                if field not in entry and field in required:
                     continue  # the schema check already reports it
-                if not isinstance(statements, list):
-                    continue
-                if not any(_has_text(statement) for statement in statements):
+                statements = entry.get(field, [])
+                if isinstance(statements, list) and not any(map(_has_text, statements)):
                     yield Issue((list_key, index, field), f"{name} has no {field} statement.")
 
 
@@ -368,6 +353,20 @@ def _entries(data: object, key: str) -> Iterator[tuple[int, dict[str, object]]]:
         for index, item in enumerate(items):
             if isinstance(item, dict):
                 yield index, item
+
+
+def _ids(data: object, list_key: str, id_key: str) -> Iterator[tuple[int, str, str]]:
+    """Each entry's index, its ID as written, and the ID without stray whitespace."""
+    for index, entry in _entries(data, list_key):
+        value = entry.get(id_key)
+        if isinstance(value, str):
+            yield index, value, value.strip()
+
+
+def _required_fields(doc: Document, list_key: str) -> frozenset[str]:
+    """The fields the document's schema requires in each entry of ``list_key``."""
+    items = doc.type.schema.get("properties", {}).get(list_key, {}).get("items", {})
+    return frozenset(items.get("required", ()))
 
 
 def _evidence(data: object) -> Iterator[tuple[JsonPath, dict[str, object]]]:

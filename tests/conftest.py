@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import json
 from collections.abc import Callable
 from datetime import date
@@ -23,7 +22,7 @@ Linter = Callable[..., list[Finding]]
 
 def load_example(name: str) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((EXAMPLES / "valid" / f"{name}.json").read_text())
-    return copy.deepcopy(data)
+    return data
 
 
 @pytest.fixture
