@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,7 @@ import pytest
 from fedramp_lint.linter import Options, lint
 from fedramp_lint.model import Severity, format_path
 
-from .conftest import Linter, rules
+from .conftest import TODAY, Linter, rules
 
 
 def test_valid_record_has_no_findings(run: Linter, sdr: dict[str, Any]) -> None:
@@ -92,6 +93,35 @@ class TestKsiCoverage:
         sdr["keySecurityIndicators"] = []
         assert "ksi-coverage" not in rules(run(sdr, type="Rev5", cls="B"))
 
+    def test_class_d_only_exists_for_rev5(self, run: Linter, sdr: dict[str, Any]) -> None:
+        assert "ksi-coverage" not in rules(run(sdr, type=None, cls="D"))
+        [finding] = [f for f in run(sdr, cls="D") if f.rule == "ksi-coverage"]
+        assert finding.severity == Severity.NOTE
+        assert finding.message.endswith("has no 20x Class D.")
+
+    def test_stray_whitespace_in_an_id_still_counts(self, run: Linter, sdr: dict[str, Any]) -> None:
+        sdr["keySecurityIndicators"][0]["ksiId"] = "KSI-CMT-LMC "
+        assert not {"ksi-coverage", "unknown-id"} & set(rules(run(sdr)))
+
+
+@pytest.mark.parametrize(
+    ("overview_class", "expected"),
+    [("b", "Missing 32 of the 40 KSIs required for Class B"), (["A"], "class is unknown")],
+)
+def test_class_is_read_from_the_overview(
+    tmp_path: Path,
+    sdr: dict[str, Any],
+    cpo: dict[str, Any],
+    overview_class: object,
+    expected: str,
+) -> None:
+    cpo["serviceIdentification"]["certificationClass"] = overview_class
+    (tmp_path / "sdr.json").write_text(json.dumps(sdr))
+    (tmp_path / "cpo.json").write_text(json.dumps(cpo))
+    findings = lint([tmp_path], Options(today=TODAY))
+    [coverage] = [f for f in findings if f.rule == "ksi-coverage"]
+    assert expected in coverage.message
+
 
 class TestMissingStatement:
     def test_empty_ksi_validation(self, run: Linter, sdr: dict[str, Any]) -> None:
@@ -124,15 +154,18 @@ class TestMissingStatement:
 
 def test_placeholder_text(run: Linter, sdr: dict[str, Any]) -> None:
     sdr["fedRampRequirements"][1]["frrImplementation"] = ["Published at [insert URL]."]
-    sdr["metadata"]["updateSource"] = "tbd"
+    sdr["metadata"]["updateSource"] = "TBD"
     findings = run(sdr)
     assert [(f.rule, f.message) for f in findings] == [
-        ("placeholder-text", 'Text still contains the placeholder "tbd".'),
+        ("placeholder-text", 'Text still contains the placeholder "TBD".'),
         ("placeholder-text", 'Text still contains the placeholder "[insert".'),
     ]
 
 
-@pytest.mark.parametrize("text", ["Todos tracked in Jira", "Mastodon", "TBDs tracked in Jira"])
+@pytest.mark.parametrize(
+    "text",
+    ["Todos tracked in Jira", "Mastodon", "TBDs tracked in Jira", "https://git.example/todo-svc"],
+)
 def test_placeholder_needs_a_whole_word(run: Linter, sdr: dict[str, Any], text: str) -> None:
     sdr["metadata"]["updateSource"] = text
     assert run(sdr) == []
@@ -144,6 +177,12 @@ def test_evidence_without_location_or_text(run: Linter, sdr: dict[str, Any]) -> 
     [finding] = run(sdr)
     assert finding.rule == "empty-evidence"
     assert format_path(finding.path) == "keySecurityIndicators[1].ksiEvidence[0]"
+
+
+def test_dates_are_compared_in_local_time(run: Linter, sdr: dict[str, Any]) -> None:
+    # 11:00 UTC on the 11th, written in a time zone where it's already the 12th.
+    sdr["metadata"]["lastUpdated"] = "2026-12-12T01:00:00+14:00"
+    assert run(sdr) == []
 
 
 def test_future_dates(run: Linter, sdr: dict[str, Any]) -> None:

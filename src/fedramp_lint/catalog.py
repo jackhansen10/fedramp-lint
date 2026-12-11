@@ -61,9 +61,10 @@ def detect(data: object) -> DocumentType | None:
     """Work out which document ``data`` is.
 
     A ``$schema`` that names a FedRAMP schema wins. Otherwise each type is scored on
-    the top-level keys: one point for each key it declares, minus one for each key
-    it doesn't and for each required key that is missing. Keys alone can't always
-    decide, so a tie for first place means we don't know.
+    the top-level keys: one point for each key it declares and minus one for each key
+    it doesn't. The best score has to be positive. When types share it, the one
+    whose required keys are all present wins; if that doesn't settle it, we don't
+    know. (FedRAMP's own advisor and assessor samples, for one, can't be told apart.)
 
     The result is a best guess, not a verdict: the schema check still reports
     every missing or unexpected key.
@@ -80,20 +81,11 @@ def detect(data: object) -> DocumentType | None:
                 return doc_type
 
     keys = data.keys() - {"$schema"}
-    scored = sorted(
-        (
-            (
-                len(keys & doc_type.properties)
-                - len(keys - doc_type.properties)
-                - len(doc_type.required - keys),
-                doc_type,
-            )
-            for doc_type in types
-        ),
-        key=lambda pair: pair[0],
-        reverse=True,
-    )
-    (best, best_type), (runner_up, _) = scored[0], scored[1]
-    if best == runner_up or not keys & best_type.properties:
+    scores = [(len(keys & t.properties) - len(keys - t.properties), t) for t in types]
+    best = max(score for score, _ in scores)
+    if best <= 0:
         return None
-    return best_type
+    candidates = [t for score, t in scores if score == best]
+    if len(candidates) > 1:
+        candidates = [t for t in candidates if t.required <= keys]
+    return candidates[0] if len(candidates) == 1 else None

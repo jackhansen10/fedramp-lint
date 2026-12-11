@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Sequence
+from pathlib import Path
+from urllib.parse import quote
 
 from . import __version__
 from .checks import CHECKS
@@ -10,6 +12,7 @@ from .linter import DOCUMENT_TYPE, JSON_SYNTAX
 from .model import Finding, Severity, format_path
 
 _COLORS = {Severity.ERROR: "31", Severity.WARNING: "33", Severity.NOTE: "36"}
+_SRCROOT = "%SRCROOT%"
 _FILE_RULES = {
     JSON_SYNTAX: "The file is valid JSON.",
     DOCUMENT_TYPE: "The file can be identified as one of FedRAMP's document types.",
@@ -85,7 +88,7 @@ def sarif(findings: Sequence[Finding], rules_release: str) -> str:
     for f in findings:
         location: dict[str, object] = {
             "physicalLocation": {
-                "artifactLocation": {"uri": f.file},
+                "artifactLocation": _artifact_location(f.file),
                 "region": {"startLine": f.line or 1, "startColumn": f.column or 1},
             }
         }
@@ -114,8 +117,19 @@ def sarif(findings: Sequence[Finding], rules_release: str) -> str:
                         "properties": {"rulesRelease": rules_release},
                     }
                 },
+                "originalUriBaseIds": {_SRCROOT: {"uri": Path.cwd().as_uri() + "/"}},
                 "results": results,
             }
         ],
     }
     return json.dumps(log, indent=2) + "\n"
+
+
+def _artifact_location(file: str) -> dict[str, str]:
+    """A URI relative to the working directory, which is how code scanning wants it."""
+    path = Path(file).resolve()
+    try:
+        relative = path.relative_to(Path.cwd().resolve())
+    except ValueError:
+        return {"uri": path.as_uri()}
+    return {"uri": quote(relative.as_posix()), "uriBaseId": _SRCROOT}

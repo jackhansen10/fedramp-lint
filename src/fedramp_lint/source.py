@@ -17,6 +17,10 @@ from typing import Any
 
 from .model import JsonPath
 
+# Real package documents are a handful of levels deep. The limit keeps pathological
+# input from exhausting Python's recursion limit in the parser or the checks.
+MAX_DEPTH = 64
+
 _WHITESPACE = re.compile(r"[ \t\n\r]*")
 _DECODER = json.JSONDecoder()
 
@@ -69,6 +73,8 @@ def parse(text: str, path: Path) -> SourceFile:
         raise SourceError(f"Invalid JSON: {exc.msg}.", exc.lineno, exc.colno) from None
     except ValueError as exc:
         raise SourceError(f"Invalid JSON: {exc}.") from None
+    except RecursionError:
+        raise SourceError(f"JSON is nested more than {MAX_DEPTH} levels deep.") from None
 
     indexer = _Indexer(text)
     indexer.value(0, ())
@@ -90,6 +96,10 @@ class _Indexer:
 
     def value(self, pos: int, path: JsonPath) -> int:
         pos = self._skip(pos)
+        if len(path) > MAX_DEPTH:
+            line = self.text.count("\n", 0, pos) + 1
+            column = pos - self.text.rfind("\n", 0, pos)
+            raise SourceError(f"JSON is nested more than {MAX_DEPTH} levels deep.", line, column)
         self.offsets[path] = pos
         char = self.text[pos]
         if char == "{":

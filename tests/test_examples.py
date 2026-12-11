@@ -33,6 +33,5 @@ def test_broken_examples_show_every_kind_of_problem() -> None:
 
 @pytest.mark.parametrize("sample", sorted(SAMPLES.glob("*.json")), ids=lambda p: p.stem)
 def test_fedramp_samples_lint_without_crashing(sample: Path) -> None:
-    findings = lint([sample], Options(today=TODAY))
+    findings = lint([sample], Options(document_type=sample.stem, today=TODAY))
     assert all(f.line is not None for f in findings)
-    assert "document-type" not in {f.rule for f in findings}

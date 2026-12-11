@@ -116,12 +116,20 @@ def _profile(given: Profile, documents: Sequence[Document]) -> Profile:
     ]
     identifications = [entry for entry in overviews if isinstance(entry, dict)]
 
-    def agreed(key: str) -> str | None:
-        values = {entry.get(key) for entry in identifications}
-        value = values.pop() if len(values) == 1 else None
-        return value if isinstance(value, str) else None
+    def agreed(key: str, allowed: Sequence[str]) -> str | None:
+        values = {_choice(entry.get(key), allowed) for entry in identifications}
+        return values.pop() if len(values) == 1 else None
 
     return Profile(
-        type=given.type or agreed("certificationType"),
-        cls=given.cls or agreed("certificationClass"),
+        type=_choice(given.type, ruleset.TYPES) or agreed("certificationType", ruleset.TYPES),
+        cls=_choice(given.cls, ruleset.CLASSES) or agreed("certificationClass", ruleset.CLASSES),
     )
+
+
+def _choice(value: object, allowed: Sequence[str]) -> str | None:
+    """``value`` spelled as in ``allowed``, or None if it isn't one of them."""
+    if isinstance(value, str):
+        for choice in allowed:
+            if value.strip().lower() == choice.lower():
+                return choice
+    return None

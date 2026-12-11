@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 CLASSES = ("A", "B", "C", "D")
+TYPES = ("20x", "Rev5")
 
 _CONTROL_ID = re.compile(
     r"^(?P<family>[A-Za-z]{2})-0*(?P<number>\d{1,3})"
@@ -40,6 +41,7 @@ class Ruleset:
     requirements: frozenset[str]
     indicators: Mapping[str, Indicator]
     controls: frozenset[str]
+    classes_by_type: Mapping[str, frozenset[str]]
 
     def indicators_with_force(self, cls: str, force: str) -> list[Indicator]:
         return [i for i in self.indicators.values() if i.force(cls) == force]
@@ -88,7 +90,17 @@ def from_data(data: Mapping[str, Any]) -> Ruleset:
         controls=frozenset(
             control_id for family in data.get("CTL", {}).values() for control_id in family
         ),
+        classes_by_type=_classes_by_type(info["meta"].get("profiles", {})),
     )
+
+
+def _classes_by_type(profiles: Mapping[str, list[str]]) -> dict[str, frozenset[str]]:
+    # The rules list classes per type as {"20x": ["a", "b", "c"], "rev5": [...]}.
+    # Without that list, don't rule any class out.
+    named = {
+        key.lower(): frozenset(c.upper() for c in classes) for key, classes in profiles.items()
+    }
+    return {cert_type: named.get(cert_type.lower(), frozenset(CLASSES)) for cert_type in TYPES}
 
 
 def _indicator(indicator_id: str, entry: Mapping[str, Any]) -> Indicator:

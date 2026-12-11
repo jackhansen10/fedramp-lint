@@ -28,7 +28,8 @@ CLASS_A_OPTIONAL_KSIS = 5
 CLASS_A_RULE = "FRC-CLA-KSI"
 
 _REQUIRED_BY_SCHEMA = frozenset({"frrImplementation", "ksiImplementation", "ksiValidation"})
-_PLACEHOLDER = re.compile(r"\b(?:TODO|TBD|FIXME)\b|lorem ipsum|[<\[]\s*insert\b", re.I)
+# TODO and friends only in capitals: lower-case "todo" turns up in real names and URLs.
+_PLACEHOLDER = re.compile(r"\b(?:TODO|TBD|FIXME)\b|(?i:lorem ipsum|[<\[]\s*insert\b)")
 
 
 @dataclass(frozen=True)
@@ -156,9 +157,9 @@ def unknown_id(doc: Document, ctx: Context) -> Iterator[Issue]:
     for list_key, id_key, kind, known in lists:
         for index, entry in _entries(doc.data, list_key):
             value = entry.get(id_key)
-            if isinstance(value, str) and value not in known:
+            if isinstance(value, str) and value.strip() not in known:
                 message = f'"{value}" is not a {kind} in FedRAMP {ctx.ruleset.release}.'
-                close = difflib.get_close_matches(value.upper(), known, n=1, cutoff=0.75)
+                close = difflib.get_close_matches(value.strip().upper(), known, n=1, cutoff=0.75)
                 if close:
                     message += f' Did you mean "{close[0]}"?'
                 yield Issue((list_key, index, id_key), message)
@@ -224,6 +225,7 @@ def duplicate_entry(doc: Document, ctx: Context) -> Iterator[Issue]:
 )
 def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
     profile = ctx.profile
+    classes_20x = ctx.ruleset.classes_by_type["20x"]
     if profile.type == "Rev5":
         return
     path: JsonPath = ("keySecurityIndicators",)
@@ -235,11 +237,21 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
             Severity.NOTE,
         )
         return
+    if profile.cls not in classes_20x:
+        if profile.type is None:
+            return  # a class such as D that only exists for Rev5
+        yield Issue(
+            path,
+            f"KSI coverage was not checked because FedRAMP {ctx.ruleset.release} has no "
+            f"20x Class {profile.cls}.",
+            Severity.NOTE,
+        )
+        return
 
     present = Counter(
-        entry["ksiId"]
+        ksi_id.strip()
         for _, entry in _entries(doc.data, "keySecurityIndicators")
-        if isinstance(entry.get("ksiId"), str)
+        if isinstance(ksi_id := entry.get("ksiId"), str)
     )
     required = ctx.ruleset.indicators_with_force(profile.cls, "MUST")
     missing = [indicator.id for indicator in required if indicator.id not in present]
@@ -386,9 +398,11 @@ def _parse_day(value: object) -> date | None:
     if not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(value.upper()).date()
+        moment = datetime.fromisoformat(value.upper())
     except ValueError:
         return None
+    # Compare in local time, like ``today``: 01:00+14:00 can still be yesterday here.
+    return (moment.astimezone() if moment.tzinfo else moment).date()
 
 
 def checks_for(doc_type: str) -> list[Check]:

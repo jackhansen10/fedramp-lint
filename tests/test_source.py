@@ -66,3 +66,8 @@ def test_non_utf8_file_is_a_source_error(tmp_path: Path) -> None:
     path.write_bytes(b'{"name": "caf\xe9"}')
     with pytest.raises(SourceError, match="not UTF-8"):
         load(path)
+
+
+def test_deep_nesting_is_a_source_error() -> None:
+    with pytest.raises(SourceError, match="nested more than"):
+        parse("[" * 700 + "]" * 700, Path("deep.json"))

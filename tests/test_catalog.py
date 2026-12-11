@@ -9,26 +9,19 @@ from fedramp_lint import catalog
 
 from .conftest import SAMPLES
 
-
-def _current_samples() -> list[Path]:
-    """Samples that still have every key their schema requires.
-
-    FedRAMP's advisor and assessor samples predate version 2.0.0 of those schemas
-    and are identical, so nothing can tell them apart.
-    """
-    types = catalog.document_types()
-    return [
-        sample
-        for sample in sorted(SAMPLES.glob("*.json"))
-        if types[sample.stem].required <= json.loads(sample.read_text()).keys()
-    ]
+# FedRAMP's advisor and assessor samples predate version 2.0.0 of those schemas and
+# have the same keys, so nothing can tell them apart.
+AMBIGUOUS_SAMPLES = {"advisor-information", "assessor-information"}
 
 
-@pytest.mark.parametrize("sample", _current_samples(), ids=lambda path: path.stem)
+@pytest.mark.parametrize("sample", sorted(SAMPLES.glob("*.json")), ids=lambda path: path.stem)
 def test_fedramp_samples_are_recognized(sample: Path) -> None:
     detected = catalog.detect(json.loads(sample.read_text()))
-    assert detected is not None
-    assert detected.key == sample.stem
+    if sample.stem in AMBIGUOUS_SAMPLES:
+        assert detected is None
+    else:
+        assert detected is not None
+        assert detected.key == sample.stem
 
 
 def test_schema_pointer_wins_over_keys() -> None:
@@ -59,6 +52,7 @@ def test_document_missing_a_required_key_is_still_recognized() -> None:
     "data",
     [
         {"name": "fedramp-lint", "version": "1.0.0"},
+        {"name": "build-info", "version": "1", "metadata": {}},
         [],
         "text",
     ],

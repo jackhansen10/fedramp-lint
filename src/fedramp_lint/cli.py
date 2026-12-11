@@ -18,8 +18,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
 
+    try:
+        rules = ruleset.load(args.rules) if args.rules else ruleset.bundled()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        parser.error(f"cannot read FedRAMP rules from {args.rules}: {exc}")
+
     if args.list_rules:
-        _list_rules()
+        _list_rules(rules, bundled=args.rules is None)
         return EXIT_OK
     if not args.paths:
         parser.error("give at least one file or directory to lint")
@@ -30,11 +35,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     missing = [path for path in args.paths if not path.exists()]
     if missing:
         parser.error(f"no such file or directory: {', '.join(map(str, missing))}")
-
-    try:
-        rules = ruleset.load(args.rules) if args.rules else ruleset.bundled()
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        parser.error(f"cannot read FedRAMP rules from {args.rules}: {exc}")
 
     options = Options(
         profile=Profile(type=args.type, cls=args.cls),
@@ -117,12 +117,12 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _list_rules() -> None:
+def _list_rules(rules: ruleset.Ruleset, *, bundled: bool) -> None:
     width = max(len(rule_id) for rule_id in CHECKS)
     for check in CHECKS.values():
         print(f"{check.id:<{width}}  {check.severity!s:<7}  {check.summary}")
         print(f"{'':<{width}}  {'':<7}  Source: {check.reference}")
-    print(f"\nFedRAMP rules: {ruleset.bundled().release} (bundled)")
+    print(f"\nFedRAMP rules: {rules.release}{' (bundled)' if bundled else ''}")
 
 
 def _rule_list(value: str) -> list[str]:

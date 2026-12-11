@@ -7,7 +7,7 @@ import pytest
 
 from fedramp_lint.cli import main
 
-from .conftest import EXAMPLES
+from .conftest import EXAMPLES, ROOT
 
 VALID = EXAMPLES / "valid"
 BROKEN = EXAMPLES / "broken"
@@ -80,6 +80,19 @@ def test_sarif_output(capsys: pytest.CaptureFixture[str]) -> None:
         assert result["locations"][0]["physicalLocation"]["region"]["startLine"] >= 1
 
 
+def test_sarif_paths_are_relative_and_encoded(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    shutil.copy(BROKEN / "security-decision-record.json", tmp_path / "my sdr.json")
+    monkeypatch.chdir(tmp_path)
+    _, out = lint(capsys, tmp_path / "my sdr.json", "--format", "sarif", "--class", "A")
+    [run] = json.loads(out)["runs"]
+    assert run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"] == {
+        "uri": "my%20sdr.json",
+        "uriBaseId": "%SRCROOT%",
+    }
+
+
 def test_syntax_error_is_reported_with_its_position(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -107,7 +120,13 @@ def test_list_rules(capsys: pytest.CaptureFixture[str]) -> None:
     code, out = lint(capsys, "--list-rules")
     assert code == 0
     assert "ksi-coverage" in out
-    assert "CR26.v33" in out
+    assert out.endswith("FedRAMP rules: CR26.v33 (bundled)\n")
+
+
+def test_list_rules_names_the_rules_file_in_use(capsys: pytest.CaptureFixture[str]) -> None:
+    rules_file = ROOT / "src" / "fedramp_lint" / "data" / "fedramp-consolidated-rules.json"
+    _, out = lint(capsys, "--list-rules", "--rules", rules_file)
+    assert out.endswith("FedRAMP rules: CR26.v33\n")
 
 
 @pytest.mark.parametrize(
