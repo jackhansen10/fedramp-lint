@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fedramp-lint"
+dynamic = ["version"]
+description = "Lint FedRAMP 20x machine-readable package files and get plain-English findings."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Jack Hansen" }]
+keywords = ["fedramp", "fedramp-20x", "compliance", "grc", "linter", "json-schema"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = ["jsonschema>=4.18"]
+
+[project.scripts]
+fedramp-lint = "fedramp_lint.cli:main"
+
+[dependency-groups]
+dev = ["mypy>=1.10", "pytest>=8", "ruff>=0.6", "types-jsonschema"]
+
+[tool.hatch.version]
+path = "src/fedramp_lint/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/.github"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "PT", "C4", "RET"]
