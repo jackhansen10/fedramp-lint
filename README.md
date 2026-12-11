@@ -16,11 +16,10 @@ It runs offline against bundled copies of FedRAMP's data, depends only on
 
 ## Quick start
 
-Requires Python 3.11 or newer. It isn't on PyPI yet, so install it from a checkout of
-this repository:
+Requires Python 3.11 or newer. It isn't on PyPI yet, so install it from GitHub:
 
 ```console
-$ pipx install .
+$ pipx install git+https://github.com/jackhansen10/fedramp-lint
 $ fedramp-lint path/to/package/
 ```
 

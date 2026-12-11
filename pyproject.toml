@@ -24,6 +24,10 @@ classifiers = [
 ]
 dependencies = ["jsonschema>=4.18", "referencing"]
 
+[project.urls]
+Homepage = "https://github.com/jackhansen10/fedramp-lint"
+Issues = "https://github.com/jackhansen10/fedramp-lint/issues"
+
 [project.scripts]
 fedramp-lint = "fedramp_lint.cli:main"
 
