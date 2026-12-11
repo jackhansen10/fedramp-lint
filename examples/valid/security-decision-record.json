@@ -1,0 +1,194 @@
+{
+  "$schema": "https://fedramp.gov/schemas/fedramp-security-decision-record-schema-2026-06-24.json",
+  "certificationPackageOverviewUri": "https://trust.ledger.example.com/fedramp/certification-package-overview.json",
+  "metadata": {
+    "version": "1.4.0",
+    "lastUpdated": "2026-11-30T16:20:00Z",
+    "updateSource": "Compliance pipeline, run 812"
+  },
+  "fedRampRequirements": [
+    {
+      "frrID": "SDR-CSO-MTD",
+      "frrImplementationStatus": "Implemented",
+      "frrImplementation": [
+        "The release pipeline stamps the version, update time and pipeline run into this record each time it is published."
+      ]
+    },
+    {
+      "frrID": "CDS-CSO-PUB",
+      "frrImplementationStatus": "Implemented",
+      "frrImplementation": [
+        "The Certification Package Overview, this record and the secure configuration guide are published without sign-in at https://trust.ledger.example.com."
+      ]
+    },
+    {
+      "frrID": "FRC-CLA-KSI",
+      "frrImplementationStatus": "Implemented",
+      "frrImplementation": [
+        "This record covers the three required Key Security Indicators and five optional ones: KSI-CMT-VTD, KSI-IAM-APM, KSI-MLA-OSM, KSI-RPL-ABO and KSI-SVC-ASM."
+      ]
+    }
+  ],
+  "keySecurityIndicators": [
+    {
+      "ksiId": "KSI-CMT-LMC",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Every infrastructure and application change is made through pull requests and recorded in the deployment log with the author, reviewer and commit."
+      ],
+      "ksiValidation": [
+        "A daily job compares running resources with the deployment log and opens a ticket for any change it cannot match."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["deploy-log-reconciliation"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Report",
+          "evidenceDescription": "Reconciliation results for November 2026",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/change-reconciliation-2026-11.json",
+          "lastUpdated": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-CNA-RNT",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Inbound traffic reaches only the load balancer on port 443. Databases and workers accept traffic only from the application's private subnets."
+      ],
+      "ksiValidation": [
+        "A scheduled policy check fails the build if any security group allows inbound traffic from 0.0.0.0/0 on a port other than 443."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["network-policy-check"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Configuration",
+          "evidenceDescription": "Output of the network policy check",
+          "evidenceText": "checked 42 security groups, 0 violations",
+          "lastUpdated": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-SVC-SIN",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Customer data is encrypted at rest with keys held in the cloud key management service and in transit with TLS 1.2 or later."
+      ],
+      "ksiValidation": [
+        "A weekly scan confirms every storage bucket and database has encryption enabled and every listener refuses TLS below 1.2."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["encryption-scan"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Report",
+          "evidenceDescription": "Weekly encryption scan",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/encryption-scan-2026-w48.json",
+          "lastUpdated": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-CMT-VTD",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Each deployment runs unit, integration and container image scans, and production deploys stop if any of them fail."
+      ],
+      "ksiValidation": [
+        "The release dashboard shows the result of every gate for each deployment, and skipped gates are flagged for review."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["deployment-gates"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Log",
+          "evidenceDescription": "Gate results for the last 30 production deployments",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/deployment-gates.json",
+          "lastUpdated": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-IAM-APM",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Staff sign in with hardware security keys through the identity provider. Customers sign in through their own identity provider using SAML."
+      ],
+      "ksiValidation": [
+        "A nightly export of identity provider settings is checked to confirm password sign-in stays disabled for staff."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["idp-settings-check"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Configuration",
+          "evidenceDescription": "Identity provider authentication policy export",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/idp-policy.json",
+          "lastUpdated": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-MLA-OSM",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Application, audit and cloud provider logs are sent to a managed SIEM, which alerts the on-call engineer on detection rules."
+      ],
+      "ksiValidation": [
+        "A synthetic event is sent every hour and an alert fires if the SIEM has not received it within 15 minutes."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["siem-heartbeat"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Log",
+          "evidenceDescription": "Heartbeat results for November 2026",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/siem-heartbeat-2026-11.json",
+          "lastUpdated": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-RPL-ABO",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Databases are backed up every hour and kept for 35 days, which meets the one-hour recovery point objective."
+      ],
+      "ksiValidation": [
+        "A monthly restore test rebuilds a database from backup and checks that the newest record is less than one hour old."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["monthly-restore-test"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Report",
+          "evidenceDescription": "November 2026 restore test",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/restore-test-2026-11.json",
+          "lastUpdated": "2026-11-18"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-SVC-ASM",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Secrets live in the cloud secrets manager and rotate automatically every 30 days. Workloads read them at start-up through their service identity."
+      ],
+      "ksiValidation": [
+        "A daily job lists every secret and alerts if one has not rotated in the last 30 days."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["secret-rotation-check"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Report",
+          "evidenceDescription": "Secret rotation status",
+          "evidenceLocation": "https://trust.ledger.example.com/evidence/secret-rotation.json",
+          "lastUpdated": "2026-12-01"
+        }
+      ]
+    }
+  ]
+}

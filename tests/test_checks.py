@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from fedramp_lint.linter import Options, lint
+from fedramp_lint.model import Severity, format_path
+
+from .conftest import Linter, rules
+
+
+def test_valid_record_has_no_findings(run: Linter, sdr: dict[str, Any]) -> None:
+    assert run(sdr) == []
+
+
+def test_unknown_ksi_suggests_the_closest_id(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["keySecurityIndicators"][4]["ksiId"] = "KSI-IAM-APN"
+    findings = run(sdr)
+    # The typo also leaves the record one optional KSI short of what Class A needs.
+    assert rules(findings) == ["ksi-coverage", "unknown-id"]
+    assert format_path(findings[1].path) == "keySecurityIndicators[4].ksiId"
+    assert findings[1].message == (
+        '"KSI-IAM-APN" is not a KSI in FedRAMP CR26.v33. Did you mean "KSI-IAM-APM"?'
+    )
+
+
+def test_unknown_rule_id(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["fedRampRequirements"][0]["frrID"] = "SDR-CSO-XYZ"
+    [finding] = run(sdr)
+    assert finding.rule == "unknown-id"
+    assert finding.message.startswith('"SDR-CSO-XYZ" is not a FedRAMP Rule')
+
+
+@pytest.mark.parametrize(
+    ("control_id", "message"),
+    [
+        ("AC-2", None),
+        ("ac-02 (01)", None),
+        ("AC-99", '"AC-99" is not in the FedRAMP Rev5 control list (CR26.v33).'),
+        ("Access Control", '"Access Control" is not a NIST SP 800-53 control ID'),
+    ],
+)
+def test_control_ids(
+    run: Linter, sdr: dict[str, Any], control_id: str, message: str | None
+) -> None:
+    sdr["securityControls"] = [{"controlId": control_id}]
+    findings = run(sdr)
+    if message is None:
+        assert findings == []
+    else:
+        [finding] = findings
+        assert (finding.rule, finding.severity) == ("unknown-control", Severity.WARNING)
+        assert finding.message.startswith(message)
+
+
+def test_duplicate_entries_are_matched_after_normalizing(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["securityControls"] = [{"controlId": "AC-2(1)"}, {"controlId": "AC-02-01"}]
+    sdr["keySecurityIndicators"].append(dict(sdr["keySecurityIndicators"][0]))
+    findings = run(sdr)
+    assert [(f.rule, format_path(f.path)) for f in findings] == [
+        ("duplicate-entry", "keySecurityIndicators[8].ksiId"),
+        ("duplicate-entry", "securityControls[1].controlId"),
+    ]
+    assert findings[1].message == '"AC-02-01" is already described in securityControls[0].'
+
+
+class TestKsiCoverage:
+    def test_missing_required_ksi(self, run: Linter, sdr: dict[str, Any]) -> None:
+        del sdr["keySecurityIndicators"][1]  # KSI-CNA-RNT
+        [finding] = run(sdr)
+        assert finding.message == "Missing 1 of the 3 KSIs required for Class A: KSI-CNA-RNT."
+
+    def test_class_a_needs_five_optional_ksis(self, run: Linter, sdr: dict[str, Any]) -> None:
+        del sdr["keySecurityIndicators"][-1]
+        [finding] = run(sdr)
+        assert "at least 5 optional KSIs" in finding.message
+        assert finding.message.endswith("this one addresses 4.")
+
+    def test_higher_classes_need_more(self, run: Linter, sdr: dict[str, Any]) -> None:
+        coverage = [f for f in run(sdr, cls="C") if f.rule == "ksi-coverage"]
+        assert [f.message.split(":")[0] for f in coverage] == [
+            "Missing 38 of the 46 KSIs required for Class C"
+        ]
+
+    def test_unknown_class_is_a_note(self, run: Linter, sdr: dict[str, Any]) -> None:
+        [finding] = run(sdr, cls=None)
+        assert (finding.rule, finding.severity) == ("ksi-coverage", Severity.NOTE)
+
+    def test_rev5_records_are_skipped(self, run: Linter, sdr: dict[str, Any]) -> None:
+        sdr["keySecurityIndicators"] = []
+        assert "ksi-coverage" not in rules(run(sdr, type="Rev5", cls="B"))
+
+
+class TestMissingStatement:
+    def test_empty_ksi_validation(self, run: Linter, sdr: dict[str, Any]) -> None:
+        sdr["keySecurityIndicators"][2]["ksiValidation"] = ["  "]
+        [finding] = run(sdr)
+        assert finding.rule == "missing-statement"
+        assert finding.message == "KSI-SVC-SIN has no ksiValidation statement."
+
+    def test_class_a_rules_need_only_an_implementation(
+        self, run: Linter, sdr: dict[str, Any]
+    ) -> None:
+        assert run(sdr) == []
+
+    def test_higher_classes_need_validation_and_assessment(
+        self, run: Linter, sdr: dict[str, Any]
+    ) -> None:
+        findings = [f for f in run(sdr, cls="B") if f.rule == "missing-statement"]
+        assert {format_path(f.path).split(".")[1] for f in findings} == {
+            "frrValidation",
+            "frrAssessment",
+        }
+        assert len(findings) == 2 * len(sdr["fedRampRequirements"])
+
+    def test_missing_required_field_is_left_to_the_schema(
+        self, run: Linter, sdr: dict[str, Any]
+    ) -> None:
+        del sdr["keySecurityIndicators"][0]["ksiValidation"]
+        assert rules(run(sdr)) == ["schema"]
+
+
+def test_placeholder_text(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["fedRampRequirements"][1]["frrImplementation"] = ["Published at [insert URL]."]
+    sdr["metadata"]["updateSource"] = "tbd"
+    findings = run(sdr)
+    assert [(f.rule, f.message) for f in findings] == [
+        ("placeholder-text", 'Text still contains the placeholder "tbd".'),
+        ("placeholder-text", 'Text still contains the placeholder "[insert".'),
+    ]
+
+
+@pytest.mark.parametrize("text", ["Todos tracked in Jira", "Mastodon", "TBDs tracked in Jira"])
+def test_placeholder_needs_a_whole_word(run: Linter, sdr: dict[str, Any], text: str) -> None:
+    sdr["metadata"]["updateSource"] = text
+    assert run(sdr) == []
+
+
+def test_evidence_without_location_or_text(run: Linter, sdr: dict[str, Any]) -> None:
+    evidence = sdr["keySecurityIndicators"][1]["ksiEvidence"][0]
+    evidence["evidenceText"] = ""
+    [finding] = run(sdr)
+    assert finding.rule == "empty-evidence"
+    assert format_path(finding.path) == "keySecurityIndicators[1].ksiEvidence[0]"
+
+
+def test_future_dates(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["metadata"]["lastUpdated"] = "2026-12-12T00:00:00Z"
+    sdr["keySecurityIndicators"][0]["ksiEvidence"][0]["lastUpdated"] = "2027-01-01"
+    findings = run(sdr)
+    assert rules(findings) == ["future-date", "future-date"]
+
+
+class TestStaleEvidence:
+    def test_off_by_default(self, run: Linter, sdr: dict[str, Any]) -> None:
+        sdr["keySecurityIndicators"][0]["ksiEvidence"][0]["lastUpdated"] = "2020-01-01"
+        assert run(sdr) == []
+
+    def test_reports_age_when_enabled(self, run: Linter, sdr: dict[str, Any]) -> None:
+        findings = run(sdr, max_evidence_age=20)
+        assert [f.message for f in findings] == [
+            "Evidence is 23 days old; the limit is 20 days."  # KSI-RPL-ABO, 2026-11-18
+        ]
+
+
+def test_duplicate_key(tmp_path: Path) -> None:
+    path = tmp_path / "document.json"
+    path.write_text(
+        '{"certificationPackageOverviewUri": "https://a.example",\n'
+        ' "fedRampRequirements": [],\n "fedRampRequirements": []}'
+    )
+    [finding] = [f for f in lint([path], Options()) if f.rule == "duplicate-key"]
+    assert (finding.line, format_path(finding.path)) == (3, "fedRampRequirements")
+
+
+def test_checks_tolerate_malformed_documents(run: Linter) -> None:
+    data = {
+        "certificationPackageOverviewUri": 7,
+        "fedRampRequirements": [None, "x", {"frrID": 5, "frrImplementation": "text"}],
+        "keySecurityIndicators": {"ksiId": "KSI-CMT-LMC"},
+        "securityControls": [{"controlId": ["AC-2"]}],
+        "metadata": "today",
+    }
+    assert set(rules(run(data))) == {"schema", "ksi-coverage"}
+
+
+def test_disabled_rules_do_not_run(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["metadata"]["updateSource"] = "TODO"
+    assert run(sdr, disabled=frozenset({"placeholder-text"})) == []

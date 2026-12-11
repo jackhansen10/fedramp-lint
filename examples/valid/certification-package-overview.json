@@ -1,0 +1,63 @@
+{
+  "$schema": "https://fedramp.gov/schemas/fedramp-certification-package-overview-schema-2026-06-24.json",
+  "serviceIdentification": {
+    "fedRampPackageId": "Northwind Software NWL",
+    "providerName": "Northwind Software, Inc.",
+    "serviceName": "Northwind Ledger",
+    "serviceAcronym": "NWL",
+    "serviceDescription": "Northwind Ledger is a multi-tenant SaaS application for tracking grant budgets and spending. It runs in a single commercial cloud region, and each tenant's data is stored in its own encrypted database schema.",
+    "certificationType": "20x",
+    "certificationPath": "Program",
+    "certificationClass": "A",
+    "website": "https://ledger.example.com",
+    "logo": "https://ledger.example.com/assets/logo.svg"
+  },
+  "serviceProperties": {
+    "serviceType": ["SaaS"],
+    "deploymentModel": "Public Cloud",
+    "businessCategory": ["Finance", "Grant Management"],
+    "trustCenter": {
+      "repositoryType": ["Trust Center"],
+      "url": "https://trust.ledger.example.com",
+      "repositoryDescription": "Public trust center with this package, the Security Decision Record and ongoing certification reports.",
+      "authenticationRequired": false
+    },
+    "secureConfigurationGuidance": {
+      "repositoryType": ["Secure Configuration Guidance"],
+      "url": "https://docs.ledger.example.com/security/configuration",
+      "repositoryDescription": "Guidance for tenant administrators on single sign-on, session limits and data export settings.",
+      "authenticationRequired": false
+    },
+    "nextOngoingCertificationReportDate": "2027-03-15"
+  },
+  "contactInformation": [
+    {
+      "contactType": "Security",
+      "contactName": "Northwind Security Team",
+      "contactEmail": "security@ledger.example.com",
+      "contactPhone": "202-555-0110"
+    },
+    {
+      "contactType": "Sales",
+      "contactName": "Public Sector Sales",
+      "contactEmail": "gov-sales@ledger.example.com",
+      "contactPhone": "(800) 555-0199"
+    }
+  ],
+  "certifiedServices": [
+    {
+      "serviceName": "Northwind Ledger",
+      "serviceDescription": "Grant budget tracking, spending approvals and reporting."
+    }
+  ],
+  "thirdPartyInformationResources": {
+    "nonCertified": [
+      {
+        "name": "Transactional email",
+        "provider": "Example Mail Co.",
+        "website": "https://mail.example.net",
+        "useCase": "Sends password-less sign-in links and approval notifications. No customer financial data is included in messages."
+      }
+    ]
+  }
+}
