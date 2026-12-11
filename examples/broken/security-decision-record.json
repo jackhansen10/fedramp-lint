@@ -1,0 +1,83 @@
+{
+  "certificationPackageOverviewUri": "https://trust.ledger.example.com/fedramp/certification-package-overview.json",
+  "metadata": {
+    "version": "1.5.0",
+    "lastUpdated": "2062-11-30T16:20:00Z",
+    "updateSource": "Compliance pipeline, run 813"
+  },
+  "fedRampRequirements": [
+    {
+      "frrID": "SDR-CSO-MTD",
+      "frrImplementationStatus": "implemented",
+      "frrImplementation": [
+        "The release pipeline stamps the version, update time and pipeline run into this record each time it is published."
+      ]
+    },
+    {
+      "frrID": "CDS-CSO-PUB",
+      "frrImplementationStatus": "Implemented",
+      "frrImplementation": ["TODO: link the trust center once it is live."]
+    }
+  ],
+  "keySecurityIndicators": [
+    {
+      "ksiId": "KSI-CMT-LMC",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Every infrastructure and application change is made through pull requests and recorded in the deployment log."
+      ],
+      "ksiValidation": [],
+      "ksiAssessment": [],
+      "ksiTests": ["deploy-log-reconciliation"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Report",
+          "evidenceDescription": "Reconciliation results for November 2026",
+          "evidenceLocation": "evidence/change-reconciliation-2026-11.json",
+          "lastUpdated": "2026-11-30"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-SVC-SIN",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Customer data is encrypted at rest with managed keys and in transit with TLS 1.2 or later."
+      ],
+      "ksiValidation": [
+        "A weekly scan confirms every storage bucket and database has encryption enabled."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["encryption-scan"],
+      "ksiEvidence": [
+        {
+          "evidenceType": "Report",
+          "evidenceDescription": "Weekly encryption scan"
+        }
+      ]
+    },
+    {
+      "ksiId": "KSI-IAM-APN",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": [
+        "Staff sign in with hardware security keys through the identity provider."
+      ],
+      "ksiValidation": [
+        "A nightly export of identity provider settings confirms password sign-in stays disabled."
+      ],
+      "ksiAssessment": [],
+      "ksiTests": ["idp-settings-check"],
+      "ksiEvidence": []
+    },
+    {
+      "ksiId": "KSI-SVC-SIN",
+      "ksiImplementationStatus": "Implemented",
+      "ksiImplementation": ["Duplicate of the entry above."],
+      "ksiValidation": ["Duplicate of the entry above."],
+      "ksiAssessment": [],
+      "ksiTests": [],
+      "ksiEvidence": [],
+      "ksiTests": ["encryption-scan"]
+    }
+  ]
+}

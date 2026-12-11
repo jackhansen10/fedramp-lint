@@ -1,0 +1,35 @@
+{
+  "serviceIdentification": {
+    "fedRampPackageId": "Northwind Software NWL",
+    "providerName": "Northwind Software, Inc.",
+    "serviceName": "Northwind Ledger",
+    "serviceAcronym": "NWL",
+    "serviceDescription": "Northwind Ledger is a multi-tenant SaaS application for tracking grant budgets and spending.",
+    "certificationType": "20x",
+    "certificationPath": "Agency",
+    "certificationClass": "A",
+    "website": "ledger.example.com"
+  },
+  "serviceProperties": {
+    "serviceType": ["saas"],
+    "deploymentModel": "Public Cloud",
+    "trustCenter": {
+      "repositoryType": ["Trust Center"],
+      "url": "https://trust.ledger.example.com",
+      "repositoryDescription": "Trust center for federal customers.",
+      "authenticationRequired": true
+    }
+  },
+  "contactInformation": [
+    {
+      "contactType": "Security",
+      "contactName": "Northwind Security Team",
+      "contactEmail": "security@ledger.example.com",
+      "contactPhone": "555-0110"
+    }
+  ],
+  "assessor": {
+    "name": "Example Assessment Partners",
+    "assessorID": "38402"
+  }
+}
