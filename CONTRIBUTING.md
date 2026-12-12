@@ -44,4 +44,6 @@ $ uv run pytest
 $ uv run ruff check && uv run ruff format --check && uv run mypy
 ```
 
-CI runs the same commands on Python 3.11 to 3.13.
+CI runs the same commands on Python 3.11 to 3.13, along with CodeQL and a gitleaks
+scan of the full history. Changes reach `main` through a pull request once those
+checks pass.
