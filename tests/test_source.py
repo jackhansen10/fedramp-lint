@@ -46,8 +46,8 @@ def test_escaped_strings_do_not_confuse_positions() -> None:
 
 def test_invalid_json_reports_line_and_column() -> None:
     with pytest.raises(SourceError) as raised:
-        parse('{\n  "a": 1,\n}', Path("doc.json"))
-    assert (raised.value.line, raised.value.column) == (2, 9)  # the trailing comma
+        parse('{\n  "a": 1\n  "b": 2\n}', Path("doc.json"))
+    assert (raised.value.line, raised.value.column) == (3, 3)  # the missing comma
     assert "Invalid JSON" in str(raised.value)
 
 

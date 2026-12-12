@@ -96,12 +96,12 @@ def test_syntax_error_is_reported_with_its_position(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     path = tmp_path / "broken.json"
-    path.write_text('{\n  "a": 1,\n}\n')
+    path.write_text('{\n  "a": 1\n  "b": 2\n}\n')
     code, out = lint(capsys, path)
     assert code == 1
     assert out == (
-        f"{path.as_posix()}:2:9: error: Invalid JSON: Illegal trailing comma before end of "
-        "object. [json-syntax]\n1 error in 1 file.\n"
+        f"{path.as_posix()}:3:3: error: Invalid JSON: Expecting ',' delimiter. [json-syntax]\n"
+        "1 error in 1 file.\n"
     )
 
 
