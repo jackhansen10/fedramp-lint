@@ -116,10 +116,11 @@ point at. `--format json` gives the same findings as plain JSON for other tools.
 
 ## FedRAMP data
 
-The schemas and the Consolidated Rules (release CR26.v33) are bundled, so results
-don't change under you and nothing is fetched at run time.
-[PROVENANCE.md](src/fedramp_lint/data/PROVENANCE.md) records the exact commits. If
-FedRAMP publishes a rules release before this tool catches up, pass it with `--rules`.
+The schemas and the Consolidated Rules are bundled, so results don't change under you
+and nothing is fetched at run time. [PROVENANCE.md](src/fedramp_lint/data/PROVENANCE.md)
+records the release and the exact commits. A weekly job opens a pull request when
+FedRAMP publishes a change; if you need a rules release before it lands, pass it with
+`--rules`.
 
 This project isn't affiliated with or endorsed by FedRAMP or GSA. A clean run doesn't
 mean a package meets FedRAMP's requirements. It catches the mistakes a machine can

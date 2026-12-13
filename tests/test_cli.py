@@ -7,7 +7,7 @@ import pytest
 
 from fedramp_lint.cli import main
 
-from .conftest import EXAMPLES, ROOT, load_example
+from .conftest import EXAMPLES, RELEASE, ROOT, load_example
 
 VALID = EXAMPLES / "valid"
 BROKEN = EXAMPLES / "broken"
@@ -28,7 +28,7 @@ def test_findings_exit_one(capsys: pytest.CaptureFixture[str]) -> None:
     assert out.endswith(" errors, 2 warnings in 2 files.\n")
     assert (
         f"{(BROKEN / 'security-decision-record.json').as_posix()}:60:16: error: "
-        'keySecurityIndicators[2].ksiId: "KSI-IAM-APN" is not a KSI in FedRAMP CR26.v33. '
+        f'keySecurityIndicators[2].ksiId: "KSI-IAM-APN" is not a KSI in FedRAMP {RELEASE}. '
         'Did you mean "KSI-IAM-APM"? [unknown-id]'
     ) in out.splitlines()
 
@@ -52,7 +52,7 @@ def test_json_output(capsys: pytest.CaptureFixture[str]) -> None:
     code, out = lint(capsys, BROKEN, "--format", "json")
     report = json.loads(out)
     assert code == 1
-    assert report["tool"]["rulesRelease"] == "CR26.v33"
+    assert report["tool"]["rulesRelease"] == RELEASE
     first: dict[str, Any] = report["findings"][0]
     assert first == {
         "rule": "schema",
@@ -119,13 +119,13 @@ def test_list_rules(capsys: pytest.CaptureFixture[str]) -> None:
     code, out = lint(capsys, "--list-rules")
     assert code == 0
     assert "ksi-coverage" in out
-    assert out.endswith("FedRAMP rules: CR26.v33 (bundled)\n")
+    assert out.endswith(f"FedRAMP rules: {RELEASE} (bundled)\n")
 
 
 def test_list_rules_names_the_rules_file_in_use(capsys: pytest.CaptureFixture[str]) -> None:
     rules_file = ROOT / "src" / "fedramp_lint" / "data" / "fedramp-consolidated-rules.json"
     _, out = lint(capsys, "--list-rules", "--rules", rules_file)
-    assert out.endswith("FedRAMP rules: CR26.v33\n")
+    assert out.endswith(f"FedRAMP rules: {RELEASE}\n")
 
 
 @pytest.mark.parametrize(

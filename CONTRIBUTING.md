@@ -36,6 +36,14 @@ A few rules keep the output trustworthy:
 
 Add tests to `tests/test_checks.py` that break the valid example in one small way.
 
+## FedRAMP data
+
+Don't edit the files in `src/fedramp_lint/data` by hand. Run
+`uv run --no-project python scripts/refresh_fedramp_data.py` to copy FedRAMP's latest
+rules and schemas and update PROVENANCE.md; the weekly refresh workflow does the same
+and opens a pull request. Tests should read the release from the bundled data rather
+than naming it, so a refresh only fails them when FedRAMP really changed something.
+
 ## Development
 
 ```console
