@@ -42,11 +42,13 @@ exclude = ["/.github"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 addopts = ["--strict-markers"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
+mypy_path = "scripts"
 
 [tool.ruff]
 line-length = 100

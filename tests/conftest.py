@@ -11,11 +11,14 @@ import pytest
 from fedramp_lint.checks import Profile
 from fedramp_lint.linter import Options, lint
 from fedramp_lint.model import Finding
+from fedramp_lint.ruleset import bundled
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
 SAMPLES = Path(__file__).parent / "fixtures" / "fedramp-samples"
 TODAY = date(2026, 12, 11)
+# The bundled FedRAMP release, which the weekly refresh moves forward.
+RELEASE = bundled().release
 
 Linter = Callable[..., list[Finding]]
 

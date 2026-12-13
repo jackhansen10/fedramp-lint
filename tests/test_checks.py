@@ -9,7 +9,7 @@ import pytest
 from fedramp_lint.linter import Options, lint
 from fedramp_lint.model import Severity, format_path
 
-from .conftest import TODAY, Linter, rules
+from .conftest import RELEASE, TODAY, Linter, rules
 
 
 def test_valid_record_has_no_findings(run: Linter, sdr: dict[str, Any]) -> None:
@@ -23,7 +23,7 @@ def test_unknown_ksi_suggests_the_closest_id(run: Linter, sdr: dict[str, Any]) -
     assert rules(findings) == ["ksi-coverage", "unknown-id"]
     assert format_path(findings[1].path) == "keySecurityIndicators[4].ksiId"
     assert findings[1].message == (
-        '"KSI-IAM-APN" is not a KSI in FedRAMP CR26.v33. Did you mean "KSI-IAM-APM"?'
+        f'"KSI-IAM-APN" is not a KSI in FedRAMP {RELEASE}. Did you mean "KSI-IAM-APM"?'
     )
 
 
@@ -39,7 +39,7 @@ def test_unknown_rule_id(run: Linter, sdr: dict[str, Any]) -> None:
     [
         ("AC-2", None),
         ("ac-02 (01)", None),
-        ("AC-99", '"AC-99" is not in the FedRAMP Rev5 control list (CR26.v33).'),
+        ("AC-99", f'"AC-99" is not in the FedRAMP Rev5 control list ({RELEASE}).'),
         ("Access Control", '"Access Control" is not a NIST SP 800-53 control ID'),
     ],
 )

@@ -1,0 +1,63 @@
+name: Refresh FedRAMP data
+
+on:
+  schedule:
+    - cron: "23 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-fedramp-data
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the refresh branch
+      pull-requests: write # open the pull request
+      actions: write # start CI on it
+    env:
+      BRANCH: refresh/fedramp-data
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Keeps the workflow token so the refresh branch can be pushed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - name: Copy the latest rules and schemas
+        run: uv run --no-project python scripts/refresh_fedramp_data.py > "${RUNNER_TEMP}/summary.md"
+      - name: Open or update the pull request
+        run: |
+          git add src/fedramp_lint/data
+          if git diff --cached --quiet; then
+            echo "The bundled FedRAMP data is current."
+            exit 0
+          fi
+          if git fetch --quiet origin "${BRANCH}" 2>/dev/null &&
+              git diff --cached --quiet FETCH_HEAD -- src/fedramp_lint/data; then
+            echo "The open pull request already has this data."
+            exit 0
+          fi
+
+          { echo "Refresh the bundled FedRAMP data"; echo; cat "${RUNNER_TEMP}/summary.md"; } \
+            > "${RUNNER_TEMP}/message.txt"
+          git switch --create "${BRANCH}"
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet --file "${RUNNER_TEMP}/message.txt"
+          git push --force origin "${BRANCH}"
+
+          if [ "$(gh pr list --head "${BRANCH}" --state open --json number --jq length)" = 0 ]; then
+            gh pr create --base main --head "${BRANCH}" \
+              --title "Refresh the bundled FedRAMP data" --body-file "${RUNNER_TEMP}/summary.md"
+          else
+            gh pr edit "${BRANCH}" --body-file "${RUNNER_TEMP}/summary.md"
+          fi
+
+          # Pull requests opened with the workflow token don't trigger other workflows,
+          # so start the required checks on the branch directly.
+          gh workflow run ci.yml --ref "${BRANCH}"
+          gh workflow run secrets.yml --ref "${BRANCH}"

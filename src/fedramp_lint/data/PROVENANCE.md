@@ -9,7 +9,8 @@ CC0 1.0.
 | `fedramp-consolidated-rules.json` (release CR26.v33) | https://github.com/FedRAMP/rules | `43e916b` | 2026-12-03 |
 | `schemas/*.json` | https://github.com/FedRAMP/schemas | `5ab5b8a` | 2026-12-01 |
 
-To update, copy the newer files over these, run the tests, and note the new commits
-here. Schema files keep FedRAMP's names; the linter finds them by name, so a renamed
-schema date needs no code change. Users can also point `--rules` at a newer rules file
-without upgrading.
+`scripts/refresh_fedramp_data.py` copies newer files over these and rewrites this
+table; a weekly workflow runs it and opens a pull request when FedRAMP publishes a
+change. Schema files keep FedRAMP's names and the linter finds them by name, so a
+new schema date needs no code change. Users can also point `--rules` at a newer
+rules file without upgrading.
