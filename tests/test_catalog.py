@@ -34,6 +34,13 @@ def test_schema_pointer_wins_over_keys() -> None:
     assert detected.key == "incident-report"
 
 
+def test_schema_pointer_matches_whatever_its_date() -> None:
+    data = {"$schema": "fedramp-incident-report-schema-2020-01-01.json"}
+    detected = catalog.detect(data)
+    assert detected is not None
+    assert detected.key == "incident-report"
+
+
 def test_unknown_schema_pointer_falls_back_to_keys() -> None:
     data = {"$schema": "https://example.com/other.json", "fedRampRequirements": []}
     detected = catalog.detect(data)

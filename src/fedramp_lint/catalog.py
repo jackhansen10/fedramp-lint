@@ -10,7 +10,7 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
-COMMON_DEFINITIONS = "fedramp-common-definitions-schema-2026-06-24.json"
+COMMON_DEFINITIONS = "common-definitions"
 CERTIFICATION_PACKAGE_OVERVIEW = "certification-package-overview"
 SECURITY_DECISION_RECORD = "security-decision-record"
 
@@ -48,7 +48,7 @@ def document_types() -> dict[str, DocumentType]:
     types = {}
     for filename, schema in sorted(schemas().items()):
         match = _FILENAME.match(filename)
-        if match and filename != COMMON_DEFINITIONS:
+        if match and match["key"] != COMMON_DEFINITIONS:
             types[match["key"]] = DocumentType(match["key"], filename, schema)
     return types
 
@@ -56,28 +56,28 @@ def document_types() -> dict[str, DocumentType]:
 def detect(data: object) -> DocumentType | None:
     """Work out which document ``data`` is.
 
-    A ``$schema`` that names a FedRAMP schema wins. Otherwise each type is scored on
-    the top-level keys: one point for each key it declares and minus one for each key
-    it doesn't. The best score has to be positive. When types share it, the one
-    whose required keys are all present wins; if that doesn't settle it, we don't
-    know. (FedRAMP's own advisor and assessor samples, for one, can't be told apart.)
+    A ``$schema`` that names a FedRAMP schema wins, whatever its date. Otherwise each
+    type is scored on the top-level keys: one point for each key it declares and minus
+    one for each key it doesn't. The best score has to be positive. When types share
+    it, the one whose required keys are all present wins; if that doesn't settle it, we
+    don't know. (FedRAMP's own advisor and assessor samples, for one, can't be told
+    apart.)
 
     The result is a best guess, not a verdict: the schema check still reports
     every missing or unexpected key.
     """
     if not isinstance(data, dict):
         return None
-    types = document_types().values()
+    types = document_types()
 
     declared = data.get("$schema")
     if isinstance(declared, str):
-        filename = declared.rsplit("/", 1)[-1]
-        for doc_type in types:
-            if doc_type.filename == filename:
-                return doc_type
+        match = _FILENAME.match(declared.rsplit("/", 1)[-1])
+        if match and match["key"] in types:
+            return types[match["key"]]
 
     keys = data.keys() - {"$schema"}
-    scores = [(len(keys & t.properties) - len(keys - t.properties), t) for t in types]
+    scores = [(len(keys & t.properties) - len(keys - t.properties), t) for t in types.values()]
     best = max(score for score, _ in scores)
     if best <= 0:
         return None
