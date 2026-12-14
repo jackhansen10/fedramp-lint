@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from . import catalog
+from .catalog import CERTIFICATION_PACKAGE_OVERVIEW as CPO
 from .catalog import SECURITY_DECISION_RECORD as SDR
 from .model import JsonPath, Severity, format_path
-from .ruleset import Ruleset, canonical_control_id
+from .ruleset import CLASSES, TYPES, Ruleset, canonical_control_id
 from .source import SourceFile
 from .validation import validate
 
@@ -340,6 +341,41 @@ def stale_evidence(doc: Document, ctx: Context) -> Iterator[Issue]:
             yield Issue(
                 (*path, "lastUpdated"),
                 f"Evidence is {age} days old; the limit is {ctx.max_evidence_age} days.",
+            )
+
+
+# -- Certification Package Overview --------------------------------------------
+
+
+@check(
+    "profile-mismatch",
+    severity=Severity.WARNING,
+    summary="The overview's certification type and class agree with --type and --class.",
+    reference="FRC-CSO-FCP",
+    applies_to=[CPO],
+)
+def profile_mismatch(doc: Document, ctx: Context) -> Iterator[Issue]:
+    # The profile only differs from a valid value in the overview when --type or
+    # --class overrode it, and then every class-dependent check ran for the flag.
+    identification = doc.data.get("serviceIdentification") if isinstance(doc.data, dict) else None
+    if not isinstance(identification, dict):
+        return
+    fields = (
+        ("certificationType", "certification type", "--type", TYPES, ctx.profile.type),
+        ("certificationClass", "Class", "--class", CLASSES, ctx.profile.cls),
+    )
+    for key, label, flag, allowed, used in fields:
+        stated = identification.get(key)
+        if used is None or not isinstance(stated, str):
+            continue
+        normalized = stated.strip().lower()
+        if normalized not in {choice.lower() for choice in allowed}:
+            continue  # the schema check reports it
+        if normalized != used.lower():
+            yield Issue(
+                ("serviceIdentification", key),
+                f'This overview says {label} "{stated}", but {flag} {used} was given, so the '
+                f"package was checked against {label} {used}. Make them agree.",
             )
 
 
