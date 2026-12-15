@@ -15,6 +15,10 @@ JSON_SYNTAX = "json-syntax"
 DOCUMENT_TYPE = "document-type"
 
 
+class NothingToLint(Exception):
+    """None of the paths held a FedRAMP document, so there was nothing to check."""
+
+
 @dataclass(frozen=True)
 class Options:
     profile: Profile = field(default_factory=Profile)
@@ -63,6 +67,9 @@ def lint(paths: Sequence[Path], options: Options) -> list[Finding]:
                     column=1,
                 )
             )
+
+    if not documents and not findings:
+        raise NothingToLint
 
     rules = options.rules or ruleset.bundled()
     context = Context(

@@ -46,7 +46,9 @@ examples/broken/security-decision-record.json:80:19: error: keySecurityIndicator
 [`examples/valid`](examples/valid) shows a clean Class A package.
 
 The exit code is 0 when nothing reaches the `--fail-on` severity (`error` by default),
-1 when something does, and 2 for a usage error.
+1 when something does, and 2 for a usage error. Finding no FedRAMP documents at all
+counts as a usage error, so a CI job pointed at the wrong directory fails instead of
+passing with nothing checked.
 
 ## What it checks
 
