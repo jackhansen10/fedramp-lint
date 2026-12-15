@@ -123,6 +123,36 @@ def test_class_is_read_from_the_overview(
     assert expected in coverage.message
 
 
+class TestProfileMismatch:
+    def test_class_flag_that_disagrees_with_the_overview(
+        self, run: Linter, cpo: dict[str, Any]
+    ) -> None:
+        [finding] = run(cpo, cls="C")
+        assert (finding.rule, finding.severity) == ("profile-mismatch", Severity.WARNING)
+        assert format_path(finding.path) == "serviceIdentification.certificationClass"
+        assert finding.message == (
+            'This overview says Class "A", but --class C was given, so the package was '
+            "checked against Class C. Make them agree."
+        )
+
+    def test_type_flag_that_disagrees_with_the_overview(
+        self, run: Linter, cpo: dict[str, Any]
+    ) -> None:
+        [finding] = run(cpo, type="Rev5")
+        assert format_path(finding.path) == "serviceIdentification.certificationType"
+
+    @pytest.mark.parametrize(("stated", "flag"), [(" a ", "A"), ("Class C", "C")])
+    def test_case_and_invalid_values_are_not_a_mismatch(
+        self, run: Linter, cpo: dict[str, Any], stated: str, flag: str
+    ) -> None:
+        cpo["serviceIdentification"]["certificationClass"] = stated
+        # An invalid value is the schema check's to report, not a disagreement.
+        assert "profile-mismatch" not in rules(run(cpo, cls=flag))
+
+    def test_silent_without_flags(self, run: Linter, cpo: dict[str, Any]) -> None:
+        assert run(cpo, cls=None, type=None) == []
+
+
 class TestMissingStatement:
     def test_empty_ksi_validation(self, run: Linter, sdr: dict[str, Any]) -> None:
         sdr["keySecurityIndicators"][2]["ksiValidation"] = ["  "]

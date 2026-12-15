@@ -66,6 +66,7 @@ Security Decision Record (SDR) also gets the checks that need FedRAMP's rules.
 | `empty-evidence` | warning | Every piece of evidence has a location or inline text. | SDR-CSO-FRR |
 | `future-date` | error | No last-updated date is in the future. | SDR-CSO-MTD |
 | `stale-evidence` | warning | Evidence was updated within `--max-evidence-age` days. Off unless you set it. | SDR-CSX-KSI |
+| `profile-mismatch` | warning | The overview's certification type and class agree with `--type` and `--class`. | FRC-CSO-FCP |
 
 Two problems with a file as a whole are always reported: `json-syntax`, with the line
 and column of the error, and `document-type`, for a file you named that isn't
@@ -78,7 +79,9 @@ recognizably a FedRAMP document.
 `ksi-coverage` and `missing-statement` depend on the certification type (20x or Rev5)
 and class (A to D). They're read from the Certification Package Overview when you lint
 it alongside the SDR, or you can pass `--type` and `--class`. When the class is
-unknown, coverage isn't checked and you get a note saying so.
+unknown, coverage isn't checked and you get a note saying so. If a flag disagrees with
+the overview, the flag wins and `profile-mismatch` points at the overview's value, so a
+stale `--class` in a CI job can't quietly check the package against the wrong class.
 
 ### Document types
 
