@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from fedramp_lint.checks import Profile
 from fedramp_lint.linter import Options, lint
 from fedramp_lint.model import Severity, format_path
 
@@ -151,6 +152,88 @@ class TestProfileMismatch:
 
     def test_silent_without_flags(self, run: Linter, cpo: dict[str, Any]) -> None:
         assert run(cpo, cls=None, type=None) == []
+
+    def test_overviews_that_disagree(
+        self, tmp_path: Path, sdr: dict[str, Any], cpo: dict[str, Any]
+    ) -> None:
+        (tmp_path / "sdr.json").write_text(json.dumps(sdr))
+        (tmp_path / "cpo-a.json").write_text(json.dumps(cpo))
+        cpo["serviceIdentification"]["certificationClass"] = "C"
+        (tmp_path / "cpo-c.json").write_text(json.dumps(cpo))
+        findings = lint([tmp_path], Options(today=TODAY))
+
+        mismatches = [f for f in findings if f.rule == "profile-mismatch"]
+        assert {f.severity for f in mismatches} == {Severity.ERROR}
+        assert [(Path(f.file).name, f.message) for f in mismatches] == [
+            (
+                "cpo-a.json",
+                'This overview says Class "A", but another overview in the package says "C", '
+                "so none of them was used. Lint one overview at a time, or pass --class.",
+            ),
+            (
+                "cpo-c.json",
+                'This overview says Class "C", but another overview in the package says "A", '
+                "so none of them was used. Lint one overview at a time, or pass --class.",
+            ),
+        ]
+        [coverage] = [f for f in findings if f.rule == "ksi-coverage"]
+        assert coverage.message == (
+            "KSI coverage was not checked because the package's overviews disagree on the "
+            "certification class. Pass --class, or lint one overview at a time."
+        )
+
+    @pytest.mark.parametrize(
+        ("classes", "flags"),
+        [
+            # Class D is Rev5 only and Class A 20x only, so neither may settle the type.
+            (("D", "D"), {}),
+            (("A", "A"), {}),
+            (("B", "B"), {"cls": "D"}),
+        ],
+    )
+    def test_overviews_that_disagree_on_type(
+        self,
+        tmp_path: Path,
+        cpo: dict[str, Any],
+        classes: tuple[str, str],
+        flags: dict[str, str],
+    ) -> None:
+        for cert_type, cls in zip(("20x", "Rev5"), classes, strict=True):
+            cpo["serviceIdentification"]["certificationType"] = cert_type
+            cpo["serviceIdentification"]["certificationClass"] = cls
+            (tmp_path / f"cpo-{cert_type}.json").write_text(json.dumps(cpo))
+        findings = lint([tmp_path], Options(profile=Profile(**flags), today=TODAY))
+        on_type = [f for f in findings if f.path == ("serviceIdentification", "certificationType")]
+        assert len(on_type) == 2
+        assert all("another overview" in f.message for f in on_type)
+
+    def test_three_overviews(self, tmp_path: Path, cpo: dict[str, Any]) -> None:
+        for cls in "ABC":
+            cpo["serviceIdentification"]["certificationClass"] = cls
+            (tmp_path / f"cpo-{cls}.json").write_text(json.dumps(cpo))
+        first = lint([tmp_path], Options(today=TODAY))[0]
+        assert 'says "B" or "C", so none of them was used.' in first.message
+
+    def test_an_invalid_class_does_not_block_a_valid_one(
+        self, tmp_path: Path, sdr: dict[str, Any], cpo: dict[str, Any]
+    ) -> None:
+        (tmp_path / "sdr.json").write_text(json.dumps(sdr))
+        (tmp_path / "cpo-a.json").write_text(json.dumps(cpo))
+        cpo["serviceIdentification"]["certificationClass"] = "E"
+        (tmp_path / "cpo-e.json").write_text(json.dumps(cpo))
+        # The schema check reports "E", and the record is checked as Class A.
+        assert rules(lint([tmp_path], Options(today=TODAY))) == ["schema"]
+
+    def test_a_flag_settles_overviews_that_disagree(
+        self, tmp_path: Path, cpo: dict[str, Any]
+    ) -> None:
+        (tmp_path / "cpo-a.json").write_text(json.dumps(cpo))
+        cpo["serviceIdentification"]["certificationClass"] = "C"
+        (tmp_path / "cpo-c.json").write_text(json.dumps(cpo))
+        profile = Profile(type="20x", cls="C")
+        [finding] = lint([tmp_path], Options(profile=profile, today=TODAY))
+        assert Path(finding.file).name == "cpo-a.json"
+        assert "--class C was given" in finding.message
 
 
 class TestMissingStatement:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -111,3 +111,12 @@ def _indicator(indicator_id: str, entry: Mapping[str, Any]) -> Indicator:
         if force:
             forces[cls] = force
     return Indicator(indicator_id, forces)
+
+
+def choice(value: object, allowed: Sequence[str]) -> str | None:
+    """``value`` spelled as in ``allowed``, or None if it isn't one of them."""
+    if isinstance(value, str):
+        for option in allowed:
+            if value.strip().lower() == option.lower():
+                return option
+    return None
