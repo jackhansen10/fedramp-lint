@@ -119,6 +119,22 @@ your documents a `$schema` or pass `--document-type`.
 With the SARIF uploaded, findings show up as code scanning alerts on the lines they
 point at. `--format json` gives the same findings as plain JSON for other tools.
 
+## With pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/jackhansen10/fedramp-lint
+    rev: v0.1.0
+    hooks:
+      - id: fedramp-lint
+        args: [package/]
+```
+
+Put your package directory in `args`. The hook runs whenever a JSON file changes and
+lints the whole directory rather than just the staged files, so the record is always
+checked against the class in its overview. Flags such as `--class` or `--fail-on` go in
+`args` too.
+
 ## FedRAMP data
 
 The schemas and the Consolidated Rules are bundled, so results don't change under you
