@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import __version__, catalog, report, ruleset
 from .checks import CHECKS, Profile
-from .linter import Options, lint
+from .linter import NothingToLint, Options, lint
 from .model import Severity
 
 EXIT_OK, EXIT_FINDINGS = 0, 1  # argparse exits with 2 on a usage error
@@ -43,7 +43,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         rules=rules,
         max_evidence_age=args.max_evidence_age,
     )
-    findings = lint(args.paths, options)
+    try:
+        findings = lint(args.paths, options)
+    except NothingToLint:
+        # A clean exit here would let a CI job pointed at the wrong directory pass.
+        parser.error(f"no FedRAMP documents found in {', '.join(map(str, args.paths))}")
 
     if args.format == "json":
         output = report.as_json(findings, rules.release)

@@ -112,7 +112,27 @@ def test_unrecognized_file(capsys: pytest.CaptureFixture[str], tmp_path: Path) -
     assert code == 1
     assert "[document-type]" in out
     # Scanning a directory skips JSON that isn't a FedRAMP document.
-    assert lint(capsys, tmp_path) == (0, "No problems found.\n")
+    shutil.copy(VALID / "security-decision-record.json", tmp_path)
+    assert lint(capsys, tmp_path, "--class", "A") == (0, "No problems found.\n")
+
+
+def test_directory_with_no_fedramp_documents_exits_two(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (tmp_path / "package.json").write_text('{"name": "not-fedramp"}')
+    with pytest.raises(SystemExit) as exit_info:
+        main([str(tmp_path)])
+    assert exit_info.value.code == 2
+    assert f"no FedRAMP documents found in {tmp_path}" in capsys.readouterr().err
+
+
+def test_directory_of_invalid_json_still_reports_it(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (tmp_path / "sdr.json").write_text("{")
+    code, out = lint(capsys, tmp_path)
+    assert code == 1
+    assert "[json-syntax]" in out
 
 
 def test_list_rules(capsys: pytest.CaptureFixture[str]) -> None:
