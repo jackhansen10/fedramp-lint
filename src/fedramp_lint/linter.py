@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -72,9 +72,11 @@ def lint(paths: Sequence[Path], options: Options) -> list[Finding]:
         raise NothingToLint
 
     rules = options.rules or ruleset.bundled()
+    stated = _stated(documents)
     context = Context(
         ruleset=rules,
-        profile=_profile(options.profile, documents, rules),
+        profile=_profile(options.profile, stated, rules),
+        stated=stated,
         today=options.today,
         max_evidence_age=options.max_evidence_age,
     )
@@ -115,32 +117,39 @@ def _collect(paths: Sequence[Path]) -> Iterator[tuple[Path, bool]]:
             yield path, True
 
 
-def _profile(given: Profile, documents: Sequence[Document], rules: ruleset.Ruleset) -> Profile:
-    """Fill in whatever the user didn't specify from the package's own overview."""
+def _stated(documents: Sequence[Document]) -> dict[str, frozenset[str]]:
+    """Each valid certification type and class the package's overviews give."""
     identifications = [
         entry
         for doc in documents
         if doc.type.key == catalog.CERTIFICATION_PACKAGE_OVERVIEW and isinstance(doc.data, dict)
         if isinstance(entry := doc.data.get("serviceIdentification"), dict)
     ]
+    return {
+        key: frozenset(
+            value for entry in identifications if (value := ruleset.choice(entry.get(key), allowed))
+        )
+        for key, allowed in (
+            ("certificationType", ruleset.TYPES),
+            ("certificationClass", ruleset.CLASSES),
+        )
+    }
 
-    def agreed(key: str, allowed: Sequence[str]) -> str | None:
-        values = {_choice(entry.get(key), allowed) for entry in identifications}
-        return values.pop() if len(values) == 1 else None
 
-    cert_type = _choice(given.type, ruleset.TYPES) or agreed("certificationType", ruleset.TYPES)
-    cls = _choice(given.cls, ruleset.CLASSES) or agreed("certificationClass", ruleset.CLASSES)
-    if cert_type is None and cls is not None:
-        # Some classes exist for only one type, such as Class D for Rev5.
+def _profile(
+    given: Profile, stated: Mapping[str, frozenset[str]], rules: ruleset.Ruleset
+) -> Profile:
+    """Fill in whatever the user didn't specify from the package's own overviews."""
+
+    def agreed(key: str) -> str | None:
+        values = stated[key]
+        return next(iter(values)) if len(values) == 1 else None
+
+    cert_type = ruleset.choice(given.type, ruleset.TYPES) or agreed("certificationType")
+    cls = ruleset.choice(given.cls, ruleset.CLASSES) or agreed("certificationClass")
+    if cert_type is None and cls is not None and not stated["certificationType"]:
+        # Some classes exist for only one type, such as Class D for Rev5. Overviews
+        # that disagree on the type stay unresolved, so profile-mismatch reports them.
         types = [t for t, classes in rules.classes_by_type.items() if cls in classes]
         cert_type = types[0] if len(types) == 1 else None
     return Profile(type=cert_type, cls=cls)
-
-
-def _choice(value: object, allowed: Sequence[str]) -> str | None:
-    """``value`` spelled as in ``allowed``, or None if it isn't one of them."""
-    if isinstance(value, str):
-        for choice in allowed:
-            if value.strip().lower() == choice.lower():
-                return choice
-    return None
