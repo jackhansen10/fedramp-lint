@@ -86,6 +86,7 @@ the overview, the flag wins and `profile-mismatch` points at the overview's valu
 stale `--class` in a CI job can't quietly check the package against the wrong class.
 If the overviews in one run disagree, none of their values is used and `profile-mismatch`
 reports an error on each of them. That usually means a directory still holds an old overview.
+A `--type` and `--class` that can't go together, such as Rev5 Class A, is a usage error.
 
 ### Document types
 

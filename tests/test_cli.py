@@ -156,6 +156,8 @@ def test_list_rules_names_the_rules_file_in_use(capsys: pytest.CaptureFixture[st
         ([VALID, "--disable", "schema,nope"], "unknown rule(s) for --disable: nope"),
         ([VALID, "--max-evidence-age", "0"], "must be a whole number of days"),
         ([VALID, "--rules", VALID / "certification-package-overview.json"], "cannot read"),
+        ([VALID, "--type", "Rev5", "--class", "A"], "no Rev5 Class A; Rev5 classes are B, C, D"),
+        ([VALID, "--type", "20x", "--class", "D"], "no 20x Class D; 20x classes are A, B, C"),
     ],
 )
 def test_usage_errors_exit_two(
