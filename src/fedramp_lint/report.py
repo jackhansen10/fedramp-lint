@@ -12,6 +12,7 @@ from .linter import DOCUMENT_TYPE, JSON_SYNTAX
 from .model import Finding, Severity, format_path
 
 _COLORS = {Severity.ERROR: "31", Severity.WARNING: "33", Severity.NOTE: "36"}
+_ANNOTATION_LEVELS = {Severity.ERROR: "error", Severity.WARNING: "warning", Severity.NOTE: "notice"}
 _SRCROOT = "%SRCROOT%"
 _FILE_RULES = {
     JSON_SYNTAX: "The file is valid JSON.",
@@ -47,6 +48,39 @@ def _summary(findings: Sequence[Finding]) -> str:
     ]
     files = len({finding.file for finding in findings})
     return f"{', '.join(parts)} in {files} file{'' if files == 1 else 's'}."
+
+
+def github(findings: Sequence[Finding]) -> str:
+    """GitHub Actions workflow commands, which show up as annotations on the run and the PR."""
+    root = Path.cwd().resolve()
+    lines = []
+    for f in findings:
+        relative = _relative_to(f.file, root)
+        properties = {
+            "file": relative.as_posix() if relative else f.file,
+            "line": f.line,
+            "col": f.column,
+            "title": f"fedramp-lint: {f.rule}",
+        }
+        props = ",".join(
+            f"{key}={_escape_property(str(value))}"
+            for key, value in properties.items()
+            if value is not None
+        )
+        field = f"{format_path(f.path)}: " if f.path else ""
+        message = _escape_data(f"{field}{f.message}")
+        lines.append(f"::{_ANNOTATION_LEVELS[f.severity]} {props}::{message}")
+
+    lines.append(_summary(findings))
+    return "\n".join(lines) + "\n"
+
+
+def _escape_data(value: str) -> str:
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_property(value: str) -> str:
+    return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
 
 
 def as_json(findings: Sequence[Finding], rules_release: str) -> str:
@@ -129,9 +163,14 @@ def sarif(findings: Sequence[Finding], rules_release: str) -> str:
 
 def _artifact_location(file: str, root: Path) -> dict[str, str]:
     """A URI relative to ``root``, which is how code scanning wants it."""
-    path = Path(file).resolve()
-    try:
-        relative = path.relative_to(root)
-    except ValueError:
-        return {"uri": path.as_uri()}
+    relative = _relative_to(file, root)
+    if relative is None:
+        return {"uri": Path(file).resolve().as_uri()}
     return {"uri": quote(relative.as_posix()), "uriBaseId": _SRCROOT}
+
+
+def _relative_to(file: str, root: Path) -> Path | None:
+    try:
+        return Path(file).resolve().relative_to(root)
+    except ValueError:
+        return None

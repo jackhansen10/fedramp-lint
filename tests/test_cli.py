@@ -92,6 +92,35 @@ def test_sarif_paths_are_relative_and_encoded(
     }
 
 
+def test_github_output(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(ROOT)
+    code, out = lint(capsys, BROKEN, "--format", "github")
+    lines = out.splitlines()
+    assert code == 1
+    assert (
+        "::error file=examples/broken/security-decision-record.json,line=60,col=16,"
+        "title=fedramp-lint%3A unknown-id::keySecurityIndicators[2].ksiId: "
+        f'"KSI-IAM-APN" is not a KSI in FedRAMP {RELEASE}. Did you mean "KSI-IAM-APM"?'
+    ) in lines
+    assert any(line.startswith("::warning file=") for line in lines)
+    assert lines[-1].endswith(" errors, 2 warnings in 2 files.")
+
+
+def test_github_output_escapes_values_from_the_package(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A value read from the package must not be able to start a workflow command of its own.
+    sdr = load_example("security-decision-record")
+    sdr["keySecurityIndicators"][0]["ksiId"] = "KSI-100%\n::add-mask::secret"
+    (tmp_path / "a,b.json").write_text(json.dumps(sdr))
+    monkeypatch.chdir(tmp_path)
+    _, out = lint(capsys, tmp_path / "a,b.json", "--format", "github", "--class", "A")
+    [annotation] = [line for line in out.splitlines() if "unknown-id" in line]
+    assert annotation.startswith("::error file=a%2Cb.json,line=")
+    assert "KSI-100%25%0A::add-mask::secret" in annotation
+    assert not any(line.startswith("::add-mask") for line in out.splitlines())
+
+
 def test_syntax_error_is_reported_with_its_position(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:

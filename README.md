@@ -102,7 +102,7 @@ your documents a `$schema` or pass `--document-type`.
 --class {A,B,C,D}        certification class (default: from the package overview)
 --type {20x,Rev5}        certification type (default: from the package overview)
 --document-type TYPE     treat every file as this document type
---format {text,json,sarif}
+--format {text,json,sarif,github}
 --fail-on {error,warning,note}
 --disable RULE[,RULE]    turn rules off (repeatable)
 --max-evidence-age DAYS  warn about evidence older than DAYS days
@@ -110,6 +110,17 @@ your documents a `$schema` or pass `--document-type`.
 ```
 
 ## In CI
+
+`--format github` prints each finding as a workflow command, and GitHub shows it as an
+annotation on the run and on the line it points at in the pull request:
+
+```yaml
+- run: fedramp-lint package/ --format github
+```
+
+GitHub shows a limited number of annotations per step, but the job log has every
+finding. If the repository has code scanning (a private one needs GitHub Advanced
+Security), you can upload SARIF instead:
 
 ```yaml
 - run: fedramp-lint package/ --format sarif > fedramp-lint.sarif

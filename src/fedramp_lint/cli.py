@@ -60,6 +60,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         output = report.as_json(findings, rules.release)
     elif args.format == "sarif":
         output = report.sarif(findings, rules.release)
+    elif args.format == "github":
+        output = report.github(findings)
     else:
         output = report.text(findings, color=_use_color())
     sys.stdout.write(output)
@@ -93,7 +95,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=("text", "json", "sarif"),
+        choices=("text", "json", "sarif", "github"),
         default="text",
         help="output format (default: text)",
     )
