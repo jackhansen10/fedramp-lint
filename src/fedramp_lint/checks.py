@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -12,7 +12,7 @@ from . import catalog
 from .catalog import CERTIFICATION_PACKAGE_OVERVIEW as CPO
 from .catalog import SECURITY_DECISION_RECORD as SDR
 from .model import JsonPath, Severity, format_path
-from .ruleset import CLASSES, TYPES, Ruleset, canonical_control_id
+from .ruleset import CLASSES, TYPES, Ruleset, canonical_control_id, choice
 from .source import SourceFile
 from .validation import validate
 
@@ -41,6 +41,8 @@ class Context:
     ruleset: Ruleset
     profile: Profile
     today: date
+    # Each valid certificationType and certificationClass the package's overviews give.
+    stated: Mapping[str, frozenset[str]]
     max_evidence_age: int | None = None
 
 
@@ -223,12 +225,13 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
         return
     path: JsonPath = ("keySecurityIndicators",)
     if profile.cls is None:
-        yield Issue(
-            path,
-            "KSI coverage was not checked because the certification class is unknown. "
-            "Pass --class, or lint the Certification Package Overview alongside this file.",
-            Severity.NOTE,
-        )
+        if len(ctx.stated["certificationClass"]) > 1:
+            reason = "the package's overviews disagree on the certification class"
+            advice = "Pass --class, or lint one overview at a time."
+        else:
+            reason = "the certification class is unknown"
+            advice = "Pass --class, or lint the Certification Package Overview alongside this file."
+        yield Issue(path, f"KSI coverage was not checked because {reason}. {advice}", Severity.NOTE)
         return
     if profile.cls not in ctx.ruleset.classes_by_type["20x"]:
         yield Issue(
@@ -350,13 +353,15 @@ def stale_evidence(doc: Document, ctx: Context) -> Iterator[Issue]:
 @check(
     "profile-mismatch",
     severity=Severity.WARNING,
-    summary="The overview's certification type and class agree with --type and --class.",
+    summary="The overview's certification type and class agree with --type, --class and "
+    "any other overview.",
     reference="FRC-CSO-FCP",
     applies_to=[CPO],
 )
 def profile_mismatch(doc: Document, ctx: Context) -> Iterator[Issue]:
     # The profile only differs from a valid value in the overview when --type or
     # --class overrode it, and then every class-dependent check ran for the flag.
+    # Without the flag, overviews that disagree leave the profile empty instead.
     identification = doc.data.get("serviceIdentification") if isinstance(doc.data, dict) else None
     if not isinstance(identification, dict):
         return
@@ -366,16 +371,25 @@ def profile_mismatch(doc: Document, ctx: Context) -> Iterator[Issue]:
     )
     for key, label, flag, allowed, used in fields:
         stated = identification.get(key)
-        if used is None or not isinstance(stated, str):
-            continue
-        normalized = stated.strip().lower()
-        if normalized not in {choice.lower() for choice in allowed}:
-            continue  # the schema check reports it
-        if normalized != used.lower():
+        value = choice(stated, allowed)
+        if value is None:
+            continue  # missing, or invalid and reported by the schema check
+        if used is not None and value != used:
             yield Issue(
                 ("serviceIdentification", key),
                 f'This overview says {label} "{stated}", but {flag} {used} was given, so the '
                 f"package was checked against {label} {used}. Make them agree.",
+            )
+        elif used is None and (others := sorted(ctx.stated[key] - {value})):
+            # Unlike a flag, this leaves the checks that depend on the value with
+            # nothing to check against, so it mustn't pass CI.
+            others_text = " or ".join(f'"{other}"' for other in others)
+            yield Issue(
+                ("serviceIdentification", key),
+                f'This overview says {label} "{stated}", but another overview in the package '
+                f"says {others_text}, so none of them was used. Lint one overview at a time, "
+                f"or pass {flag}.",
+                Severity.ERROR,
             )
 
 
