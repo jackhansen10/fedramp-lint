@@ -22,6 +22,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         rules = ruleset.load(args.rules) if args.rules else ruleset.bundled()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(f"cannot read FedRAMP rules from {args.rules}: {exc}")
+        raise  # Not reached: parser.error exits, which static analysis can't see.
 
     if args.list_rules:
         _list_rules(rules, bundled=args.rules is None)
@@ -55,6 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except NothingToLint:
         # A clean exit here would let a CI job pointed at the wrong directory pass.
         parser.error(f"no FedRAMP documents found in {', '.join(map(str, args.paths))}")
+        raise  # Not reached: parser.error exits, which static analysis can't see.
 
     if args.format == "json":
         output = report.as_json(findings, rules.release)
