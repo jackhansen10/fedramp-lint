@@ -100,6 +100,32 @@ class TestKsiCoverage:
         assert finding.severity == Severity.NOTE
         assert finding.message.endswith("has no 20x Class D.")
 
+    def test_class_shared_by_both_types_needs_the_type(
+        self, run: Linter, sdr: dict[str, Any]
+    ) -> None:
+        sdr["keySecurityIndicators"] = []  # as a Rev5 record would have it
+        [finding] = [f for f in run(sdr, type=None, cls="B") if f.rule == "ksi-coverage"]
+        assert finding.severity == Severity.NOTE
+        assert finding.message == (
+            "KSI coverage was not checked because the certification type is unknown. "
+            "Pass --type, or lint the Certification Package Overview alongside this file."
+        )
+
+    def test_overviews_that_disagree_on_the_type(
+        self, tmp_path: Path, sdr: dict[str, Any], cpo: dict[str, Any]
+    ) -> None:
+        (tmp_path / "sdr.json").write_text(json.dumps(sdr))
+        cpo["serviceIdentification"]["certificationClass"] = "C"
+        (tmp_path / "cpo-20x.json").write_text(json.dumps(cpo))
+        cpo["serviceIdentification"]["certificationType"] = "Rev5"
+        (tmp_path / "cpo-rev5.json").write_text(json.dumps(cpo))
+        findings = lint([tmp_path], Options(today=TODAY))
+        [coverage] = [f for f in findings if f.rule == "ksi-coverage"]
+        assert coverage.message == (
+            "KSI coverage was not checked because the package's overviews disagree on the "
+            "certification type. Pass --type, or lint one overview at a time."
+        )
+
     def test_stray_whitespace_in_an_id_still_counts(self, run: Linter, sdr: dict[str, Any]) -> None:
         sdr["keySecurityIndicators"][0]["ksiId"] = "KSI-CMT-LMC "
         assert not {"ksi-coverage", "unknown-id"} & set(rules(run(sdr)))
