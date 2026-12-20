@@ -1,0 +1,9 @@
+- id: fedramp-lint
+  name: fedramp-lint
+  description: Lint FedRAMP 20x package files.
+  entry: fedramp-lint
+  language: python
+  # The linter is given the package directory in args, not the staged files, so the
+  # overview and the record are always checked together and unrelated JSON is skipped.
+  pass_filenames: false
+  files: \.json$
