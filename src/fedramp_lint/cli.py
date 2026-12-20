@@ -32,6 +32,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     unknown = set(args.disable) - CHECKS.keys()
     if unknown:
         parser.error(f"unknown rule(s) for --disable: {', '.join(sorted(unknown))}")
+    if args.type and args.cls and args.cls not in rules.classes_by_type[args.type]:
+        classes = ", ".join(sorted(rules.classes_by_type[args.type]))
+        parser.error(
+            f"FedRAMP {rules.release} has no {args.type} Class {args.cls}; "
+            f"{args.type} classes are {classes}"
+        )
+
     missing = [path for path in args.paths if not path.exists()]
     if missing:
         parser.error(f"no such file or directory: {', '.join(map(str, missing))}")
