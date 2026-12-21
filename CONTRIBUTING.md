@@ -55,3 +55,28 @@ $ uv run ruff check && uv run ruff format --check && uv run mypy
 CI runs the same commands on Python 3.11 to 3.13, along with CodeQL and a gitleaks
 scan of the full history. Changes reach `main` through a pull request once those
 checks pass.
+
+## Releasing
+
+Pushing a tag such as `v0.2.0` runs the release workflow. It checks that the tagged
+commit is on `main`, builds the sdist and wheel, installs the wheel in a clean
+environment, checks that its version matches the tag and that it lints the examples
+correctly with the bundled rules and schemas, then publishes to PyPI and creates a
+GitHub release with the same files.
+
+1. Bump `__version__` in `src/fedramp_lint/__init__.py` in a pull request.
+2. Once it's merged, tag the merge commit and push the tag:
+
+   ```console
+   $ git tag -s v0.2.0 -m v0.2.0
+   $ git push origin v0.2.0
+   ```
+
+PyPI accepts the upload through
+[trusted publishing](https://docs.pypi.org/trusted-publishers/), so the repository
+holds no PyPI token. Before the first release, add a pending publisher on PyPI for
+project `fedramp-lint`, repository `jackhansen10/fedramp-lint`, workflow `release.yml`
+and environment `pypi`, and create the `pypi` environment under the repository's
+settings with yourself as a required reviewer, so a pushed tag waits for approval
+before anything is published. `v0.1.0` was tagged before this workflow existed, so the
+first release to reach PyPI is the next version.
