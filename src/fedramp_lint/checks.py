@@ -225,13 +225,12 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
         return
     path: JsonPath = ("keySecurityIndicators",)
     if profile.cls is None:
-        if len(ctx.stated["certificationClass"]) > 1:
-            reason = "the package's overviews disagree on the certification class"
-            advice = "Pass --class, or lint one overview at a time."
-        else:
-            reason = "the certification class is unknown"
-            advice = "Pass --class, or lint the Certification Package Overview alongside this file."
-        yield Issue(path, f"KSI coverage was not checked because {reason}. {advice}", Severity.NOTE)
+        yield Issue(path, _not_checked(ctx, "certificationClass"), Severity.NOTE)
+        return
+    if profile.type is None and profile.cls in ctx.ruleset.classes_by_type["Rev5"]:
+        # Both types have this class, so it doesn't say the package is 20x. Checking
+        # a Rev5 record anyway would report every required KSI as missing.
+        yield Issue(path, _not_checked(ctx, "certificationType"), Severity.NOTE)
         return
     if profile.cls not in ctx.ruleset.classes_by_type["20x"]:
         yield Issue(
@@ -261,6 +260,18 @@ def ksi_coverage(doc: Document, ctx: Context) -> Iterator[Issue]:
                 f"Class A records must also address at least {CLASS_A_OPTIONAL_KSIS} optional "
                 f"KSIs of the provider's choice ({CLASS_A_RULE}); this one addresses {chosen}.",
             )
+
+
+def _not_checked(ctx: Context, key: str) -> str:
+    noun = key.removeprefix("certification").lower()
+    flag = f"--{noun}"
+    if len(ctx.stated[key]) > 1:
+        reason = f"the package's overviews disagree on the certification {noun}"
+        advice = f"Pass {flag}, or lint one overview at a time."
+    else:
+        reason = f"the certification {noun} is unknown"
+        advice = f"Pass {flag}, or lint the Certification Package Overview alongside this file."
+    return f"KSI coverage was not checked because {reason}. {advice}"
 
 
 @check(
