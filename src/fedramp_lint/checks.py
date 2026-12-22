@@ -358,6 +358,60 @@ def stale_evidence(doc: Document, ctx: Context) -> Iterator[Issue]:
             )
 
 
+# -- dated documents -----------------------------------------------------------
+
+# Pairs of fields where the second can't come before the first. A "*" stands for
+# each item of a list, at the same place in both fields.
+_PERIOD = (("reportPeriod", "from"), ("reportPeriod", "to"))
+_DATE_ORDER: dict[str, tuple[tuple[JsonPath, JsonPath], ...]] = {
+    "accepted-vulnerability-info": (_PERIOD,),
+    "vulnerability-detail-report": (_PERIOD,),
+    "ongoing-certification-report": (
+        _PERIOD,
+        (
+            ("reportableIncidents", "incidents", "*", "occurredAt"),
+            ("reportableIncidents", "incidents", "*", "resolvedAt"),
+        ),
+    ),
+    # An incident can be resolved before anyone detects it, so resolvedAt is only
+    # held to startedAt.
+    "incident-report": (
+        (("timeline", "startedAt"), ("timeline", "detectedAt")),
+        (("timeline", "detectedAt"), ("timeline", "evaluationCompletedAt")),
+        (("timeline", "startedAt"), ("resolvedAt",)),
+    ),
+    "significant-change-notifications": (
+        (("planAndTimeline", "plannedStart"), ("planAndTimeline", "plannedCompletion")),
+    ),
+}
+
+
+@check(
+    "date-order",
+    severity=Severity.ERROR,
+    summary="Report periods, incident timelines and change plans don't end before they start.",
+    reference="IEC-CSO-IIR, github.com/FedRAMP/schemas",
+    applies_to=_DATE_ORDER,
+)
+def date_order(doc: Document, ctx: Context) -> Iterator[Issue]:
+    for start_pattern, end_pattern in _DATE_ORDER[doc.type.key]:
+        for start_path, start in _values(doc.data, start_pattern):
+            # Compare within the same list item: the end's "*" takes the start's index.
+            end_path = tuple(
+                start_path[i] if key == "*" else key for i, key in enumerate(end_pattern)
+            )
+            end = next((value for _, value in _values(doc.data, end_path)), None)
+            if not isinstance(start, str) or not isinstance(end, str):
+                continue
+            first, second = _parse_moment(start), _parse_moment(end)
+            if first is None or second is None:
+                continue  # malformed, which the schema check reports
+            if (first.tzinfo is None) != (second.tzinfo is None):
+                continue  # Python can't order a time with a UTC offset against one without
+            if second < first:
+                yield Issue(end_path, f"{end} is before {format_path(start_path)} {start}.")
+
+
 # -- Certification Package Overview --------------------------------------------
 
 
@@ -452,6 +506,31 @@ def _strings(value: object, path: JsonPath) -> Iterator[tuple[JsonPath, str]]:
     elif isinstance(value, list):
         for index, item in enumerate(value):
             yield from _strings(item, (*path, index))
+
+
+def _values(data: object, pattern: JsonPath) -> Iterator[tuple[JsonPath, object]]:
+    """The value at ``pattern`` and its path, once for each list item a "*" matches."""
+    if not pattern:
+        yield (), data
+        return
+    key, rest = pattern[0], pattern[1:]
+    items: Iterable[tuple[str | int, object]]
+    if key == "*":
+        items = enumerate(data) if isinstance(data, list) else ()
+    elif isinstance(key, int):
+        items = [(key, data[key])] if isinstance(data, list) and key < len(data) else ()
+    else:
+        items = [(key, data[key])] if isinstance(data, dict) and key in data else ()
+    for step, item in items:
+        for path, value in _values(item, rest):
+            yield (step, *path), value
+
+
+def _parse_moment(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value.upper())
+    except ValueError:
+        return None
 
 
 def _parse_day(value: object) -> date | None:

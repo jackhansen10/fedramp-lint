@@ -53,7 +53,9 @@ passing with nothing checked.
 ## What it checks
 
 Every FedRAMP document type with a published schema is validated against it. The
-Security Decision Record (SDR) also gets the checks that need FedRAMP's rules.
+Security Decision Record (SDR) also gets the checks that need FedRAMP's rules, and
+reports, incident reports and change notifications are checked for dates that run
+backwards.
 
 | Rule | Severity | Checks that | Source |
 | --- | --- | --- | --- |
@@ -68,6 +70,7 @@ Security Decision Record (SDR) also gets the checks that need FedRAMP's rules.
 | `empty-evidence` | warning | Every piece of evidence has a location or inline text. | SDR-CSO-FRR |
 | `future-date` | error | No last-updated date is in the future. | SDR-CSO-MTD |
 | `stale-evidence` | warning | Evidence was updated within `--max-evidence-age` days. Off unless you set it. | SDR-CSX-KSI |
+| `date-order` | error | No report period, incident timeline or planned change ends before it starts, and no incident is detected before it started. | IEC-CSO-IIR, [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `profile-mismatch` | warning, or error when overviews disagree | The overview's certification type and class agree with `--type`, `--class` and any other overview. | FRC-CSO-FCP |
 
 Two problems with a file as a whole are always reported: `json-syntax`, with the line
