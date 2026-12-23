@@ -28,7 +28,7 @@ recognizes as a FedRAMP document and skips the rest.
 
 ```console
 $ fedramp-lint examples/broken/security-decision-record.json --class A
-examples/broken/security-decision-record.json:5:20: error: metadata.lastUpdated: Last updated 2062-11-30T16:20:00Z is in the future. [future-date]
+examples/broken/security-decision-record.json:5:20: error: metadata.lastUpdated: 2062-11-30T16:20:00Z is in the future. [future-date]
 examples/broken/security-decision-record.json:11:34: error: fedRampRequirements[0].frrImplementationStatus: Requirement Implementation Status "implemented" is not an allowed value. Did you mean "Implemented"? [schema]
 examples/broken/security-decision-record.json:19:29: warning: fedRampRequirements[1].frrImplementation[0]: Text still contains the placeholder "TODO". [placeholder-text]
 examples/broken/security-decision-record.json:22:28: error: keySecurityIndicators: Missing 1 of the 3 KSIs required for Class A: KSI-CNA-RNT. [ksi-coverage]
@@ -53,9 +53,10 @@ passing with nothing checked.
 ## What it checks
 
 Every FedRAMP document type with a published schema is validated against it. The
-Security Decision Record (SDR) also gets the checks that need FedRAMP's rules, and
-reports, incident reports and change notifications are checked for dates that run
-backwards.
+Security Decision Record (SDR) also gets the checks that need FedRAMP's rules.
+Reports, incident reports and change notifications are checked for dates that run
+backwards, and any date that records something already done, such as an update, a
+detection or a finished evaluation, is checked for being in the future.
 
 | Rule | Severity | Checks that | Source |
 | --- | --- | --- | --- |
@@ -68,8 +69,8 @@ backwards.
 | `ksi-coverage` | error | A 20x record covers every KSI its class requires, and a Class A record also covers 5 optional ones. | SDR-CSX-KSI, FRC-CLA-KSI |
 | `missing-statement` | error | Each KSI has implementation and validation statements, and each rule has the statements its class calls for. | SDR-CSO-FRR, SDR-CSX-KSI |
 | `empty-evidence` | warning | Every piece of evidence has a location or inline text. | SDR-CSO-FRR |
-| `future-date` | error | No last-updated date is in the future. | SDR-CSO-MTD |
 | `stale-evidence` | warning | Evidence was updated within `--max-evidence-age` days. Off unless you set it. | SDR-CSX-KSI |
+| `future-date` | error | No date of something that already happened, such as a last update, a detection or a finished evaluation, is in the future. Planned dates are not checked. | SDR-CSO-MTD, [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `date-order` | error | No report period, incident timeline or planned change ends before it starts, and no incident is detected before it started. | IEC-CSO-IIR, [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `profile-mismatch` | warning, or error when overviews disagree | The overview's certification type and class agree with `--type`, `--class` and any other overview. | FRC-CSO-FCP |
 
