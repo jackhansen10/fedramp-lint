@@ -1,17 +1,40 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from fedramp_lint import catalog
-from fedramp_lint.checks import CHECKS, Profile
+from fedramp_lint.checks import _PAST_DATES, CHECKS, Profile
 from fedramp_lint.linter import Options, lint
-from fedramp_lint.model import Severity, format_path
+from fedramp_lint.model import JsonPath, Severity, format_path
 
 from .conftest import RELEASE, SAMPLES, TODAY, Linter, rules
+
+
+def sample(name: str) -> dict[str, Any]:
+    """One of FedRAMP's published sample documents."""
+    data: dict[str, Any] = json.loads((SAMPLES / f"{name}.json").read_text())
+    return data
+
+
+def _schema_at(schema: Mapping[str, Any], pattern: JsonPath) -> Mapping[str, Any]:
+    """The subschema that describes the field at ``pattern``, following $refs."""
+    bundled = catalog.schemas()
+    root = schema
+    for key in pattern:
+        while "$ref" in schema:
+            location, _, pointer = schema["$ref"].partition("#")
+            if location:
+                root = bundled[location.rsplit("/", 1)[-1]]
+            schema = root
+            for part in pointer.strip("/").split("/"):
+                schema = schema[part]
+        schema = schema["items"] if key == "*" else schema["properties"][key]
+    return schema
 
 
 def test_valid_record_has_no_findings(run: Linter, sdr: dict[str, Any]) -> None:
@@ -320,11 +343,74 @@ def test_dates_are_compared_in_local_time(run: Linter, sdr: dict[str, Any]) -> N
     assert run(sdr) == []
 
 
-def test_future_dates(run: Linter, sdr: dict[str, Any]) -> None:
-    sdr["metadata"]["lastUpdated"] = "2026-12-12T00:00:00Z"
-    sdr["keySecurityIndicators"][0]["ksiEvidence"][0]["lastUpdated"] = "2027-01-01"
-    findings = run(sdr)
-    assert rules(findings) == ["future-date", "future-date"]
+class TestFutureDate:
+    def future(self, run: Linter, data: dict[str, Any]) -> list[tuple[str, str]]:
+        return [(format_path(f.path), f.message) for f in run(data) if f.rule == "future-date"]
+
+    def test_record_and_evidence(self, run: Linter, sdr: dict[str, Any]) -> None:
+        sdr["metadata"]["lastUpdated"] = "2026-12-12T00:00:00Z"
+        sdr["keySecurityIndicators"][0]["ksiEvidence"][0]["lastUpdated"] = "2027-01-01"
+        assert self.future(run, sdr) == [
+            ("metadata.lastUpdated", "2026-12-12T00:00:00Z is in the future."),
+            ("keySecurityIndicators[0].ksiEvidence[0].lastUpdated", "2027-01-01 is in the future."),
+        ]
+
+    def test_today_is_not_the_future(self, run: Linter, sdr: dict[str, Any]) -> None:
+        sdr["metadata"]["lastUpdated"] = "2026-12-11T23:00:00"
+        assert self.future(run, sdr) == []
+
+    @pytest.mark.parametrize("name", sorted(CHECKS["future-date"].applies_to or ()))
+    def test_samples_are_in_the_past(self, run: Linter, name: str) -> None:
+        assert self.future(run, sample(name)) == []
+
+    def test_incident_milestone_next_year(self, run: Linter) -> None:
+        data = sample("incident-report")
+        data["timeline"]["milestones"][2]["occurredAt"] = "2027-05-22T03:45:00Z"
+        assert self.future(run, data) == [
+            ("timeline.milestones[2].occurredAt", "2027-05-22T03:45:00Z is in the future.")
+        ]
+
+    def test_vulnerability_history(self, run: Linter) -> None:
+        data = sample("historical-ver-activity")
+        data["acceptedVulnerabilities"][0]["vulnerabilityDetail"]["detection"]["detectedAt"] = (
+            "2062-06-03T14:22:00Z"
+        )
+        assert self.future(run, data) == [
+            (
+                "acceptedVulnerabilities[0].vulnerabilityDetail.detection.detectedAt",
+                "2062-06-03T14:22:00Z is in the future.",
+            )
+        ]
+
+    def test_assessor_founded_next_year(self, run: Linter) -> None:
+        data = sample("assessor-information")
+        data["foundedDate"] = "2027-03-01"
+        assert self.future(run, data) == [("foundedDate", "2027-03-01 is in the future.")]
+
+    def test_pain_reduction(self, run: Linter) -> None:
+        data = sample("vulnerability-detail-report")
+        data["vulnerabilities"][0]["painReductionEvents"] = [
+            {"reducedAt": "2027-06-12T00:00:00Z", "rating": 3}
+        ]
+        assert self.future(run, data) == [
+            (
+                "vulnerabilities[0].painReductionEvents[0].reducedAt",
+                "2027-06-12T00:00:00Z is in the future.",
+            )
+        ]
+
+    def test_planned_dates_are_not_checked(self, run: Linter) -> None:
+        data = sample("vulnerability-detail-report")
+        data["vulnerabilities"][0]["projectedNextReduction"]["estimatedAt"] = "2027-06-17T00:00:00Z"
+        assert self.future(run, data) == []
+
+    @pytest.mark.parametrize(
+        ("name", "pattern"), [(name, p) for name, ps in _PAST_DATES.items() for p in ps]
+    )
+    def test_every_field_is_a_date_in_its_schema(self, name: str, pattern: JsonPath) -> None:
+        # Also catches a document type or field renamed by the weekly refresh.
+        schema = _schema_at(catalog.document_types()[name].schema, pattern)
+        assert schema.get("format") in ("date", "date-time")
 
 
 class TestStaleEvidence:
@@ -366,11 +452,6 @@ def test_disabled_rules_do_not_run(run: Linter, sdr: dict[str, Any]) -> None:
 
 
 class TestDateOrder:
-    @staticmethod
-    def sample(name: str) -> dict[str, Any]:
-        data: dict[str, Any] = json.loads((SAMPLES / f"{name}.json").read_text())
-        return data
-
     def order(self, run: Linter, data: dict[str, Any]) -> list[tuple[str, str]]:
         return [(format_path(f.path), f.message) for f in run(data) if f.rule == "date-order"]
 
@@ -385,17 +466,17 @@ class TestDateOrder:
         ],
     )
     def test_samples_are_in_order(self, run: Linter, name: str) -> None:
-        assert self.order(run, self.sample(name)) == []
+        assert self.order(run, sample(name)) == []
 
     def test_report_period_that_ends_before_it_starts(self, run: Linter) -> None:
-        data = self.sample("ongoing-certification-report")
+        data = sample("ongoing-certification-report")
         data["reportPeriod"]["to"] = "2026-03-31"
         assert self.order(run, data) == [
             ("reportPeriod.to", "2026-03-31 is before reportPeriod.from 2026-04-01.")
         ]
 
     def test_incident_timeline(self, run: Linter) -> None:
-        data = self.sample("incident-report")
+        data = sample("incident-report")
         data["timeline"]["startedAt"] = "2026-05-22T05:00:00Z"
         assert self.order(run, data) == [
             (
@@ -409,21 +490,21 @@ class TestDateOrder:
         ]
 
     def test_resolved_before_detected_is_allowed(self, run: Linter) -> None:
-        data = self.sample("incident-report")
+        data = sample("incident-report")
         data["timeline"]["detectedAt"] = data["timeline"]["evaluationCompletedAt"] = (
             "2026-05-23T09:00:00Z"
         )
         assert self.order(run, data) == []
 
     def test_offsets_are_honored(self, run: Linter) -> None:
-        data = self.sample("vulnerability-detail-report")
+        data = sample("vulnerability-detail-report")
         # 23:00 UTC on May 31, half an hour before the period ends.
         data["reportPeriod"]["from"] = "2026-06-01T01:00:00+02:00"
         data["reportPeriod"]["to"] = "2026-06-01T00:30:00Z"
         assert self.order(run, data) == []
 
     def test_each_incident_is_compared_with_itself(self, run: Linter) -> None:
-        data = self.sample("ongoing-certification-report")
+        data = sample("ongoing-certification-report")
         incidents = data["reportableIncidents"]["incidents"]
         incidents.append({**incidents[0], "occurredAt": "2026-06-01T00:00:00Z"})
         incidents.append({**incidents[0], "resolvedAt": "2026-05-01T00:00:00Z"})
@@ -441,7 +522,7 @@ class TestDateOrder:
         ]
 
     def test_change_plan(self, run: Linter) -> None:
-        data = self.sample("significant-change-notifications")
+        data = sample("significant-change-notifications")
         data["planAndTimeline"]["plannedCompletion"] = "2026-07-31"
         assert self.order(run, data) == [
             (
@@ -451,7 +532,7 @@ class TestDateOrder:
         ]
 
     def test_unparseable_dates_are_left_to_the_schema(self, run: Linter) -> None:
-        data = self.sample("significant-change-notifications")
+        data = sample("significant-change-notifications")
         data["planAndTimeline"]["plannedStart"] = "next quarter"
         assert self.order(run, data) == []
 

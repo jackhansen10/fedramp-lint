@@ -318,26 +318,6 @@ def empty_evidence(doc: Document, ctx: Context) -> Iterator[Issue]:
 
 
 @check(
-    "future-date",
-    severity=Severity.ERROR,
-    summary="No last-updated date is in the future.",
-    reference="SDR-CSO-MTD",
-    applies_to=[SDR],
-)
-def future_date(doc: Document, ctx: Context) -> Iterator[Issue]:
-    dated: list[tuple[JsonPath, object]] = [
-        ((*path, "lastUpdated"), evidence.get("lastUpdated"))
-        for path, evidence in _evidence(doc.data)
-    ]
-    if isinstance(doc.data, dict) and isinstance(doc.data.get("metadata"), dict):
-        dated.append((("metadata", "lastUpdated"), doc.data["metadata"].get("lastUpdated")))
-    for path, value in dated:
-        day = _parse_day(value)
-        if day is not None and day > ctx.today:
-            yield Issue(path, f"Last updated {value} is in the future.")
-
-
-@check(
     "stale-evidence",
     severity=Severity.WARNING,
     summary="Evidence was updated within --max-evidence-age days. Off unless that option is set.",
@@ -359,6 +339,62 @@ def stale_evidence(doc: Document, ctx: Context) -> Iterator[Issue]:
 
 
 # -- dated documents -----------------------------------------------------------
+
+# Fields that record something that has already happened: a last update, a detection,
+# a completed evaluation or reduction. Planned and projected dates, such as a change's
+# plannedStart or a vulnerability's estimatedAt, are left out. A "*" stands for each
+# item of a list.
+_VULNERABILITY_DATES: tuple[JsonPath, ...] = (
+    ("detection", "detectedAt"),
+    ("evaluationCompletedAt",),
+    ("painReductionEvents", "*", "reducedAt"),
+)
+_ACCEPTED_DATES = tuple(
+    ("acceptedVulnerabilities", "*", "vulnerabilityDetail", *path) for path in _VULNERABILITY_DATES
+)
+_PAST_DATES: dict[str, tuple[JsonPath, ...]] = {
+    SDR: (
+        ("metadata", "lastUpdated"),
+        ("keySecurityIndicators", "*", "ksiEvidence", "*", "lastUpdated"),
+    ),
+    "incident-report": (
+        ("timeline", "startedAt"),
+        ("timeline", "detectedAt"),
+        ("timeline", "evaluationCompletedAt"),
+        ("timeline", "milestones", "*", "occurredAt"),
+        ("resolvedAt",),
+    ),
+    "ongoing-certification-report": (
+        ("reportableIncidents", "incidents", "*", "occurredAt"),
+        ("reportableIncidents", "incidents", "*", "resolvedAt"),
+    ),
+    "vulnerability-detail-report": tuple(
+        ("vulnerabilities", "*", *path) for path in _VULNERABILITY_DATES
+    ),
+    "accepted-vulnerability-info": _ACCEPTED_DATES,
+    "historical-ver-activity": (
+        ("generatedAt",),
+        *(("activeVulnerabilities", "*", *path) for path in _VULNERABILITY_DATES),
+        *_ACCEPTED_DATES,
+    ),
+    "assessor-information": (("a2laAccreditationDate",), ("foundedDate",)),
+}
+
+
+@check(
+    "future-date",
+    severity=Severity.ERROR,
+    summary="No date of something that has already happened is in the future.",
+    reference="SDR-CSO-MTD, github.com/FedRAMP/schemas",
+    applies_to=_PAST_DATES,
+)
+def future_date(doc: Document, ctx: Context) -> Iterator[Issue]:
+    for pattern in _PAST_DATES[doc.type.key]:
+        for path, value in _values(doc.data, pattern):
+            day = _parse_day(value)
+            if day is not None and day > ctx.today:
+                yield Issue(path, f"{value} is in the future.")
+
 
 # Pairs of fields where the second can't come before the first. A "*" stands for
 # each item of a list, at the same place in both fields.
