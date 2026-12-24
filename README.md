@@ -53,7 +53,9 @@ passing with nothing checked.
 ## What it checks
 
 Every FedRAMP document type with a published schema is validated against it. The
-Security Decision Record (SDR) also gets the checks that need FedRAMP's rules.
+Security Decision Record (SDR) also gets the checks that need FedRAMP's rules, and the
+KSIs and controls a significant change notification lists as impacted are checked
+against the same lists.
 Reports, incident reports and change notifications are checked for dates that run
 backwards, and any date that records something already done, such as an update, a
 detection or a finished evaluation, is checked for being in the future.
@@ -63,8 +65,8 @@ detection or a finished evaluation, is checked for being in the future.
 | `schema` | error | The document matches FedRAMP's JSON Schema for its type. | [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `duplicate-key` | error | No object repeats a key. | RFC 8259, section 4 |
 | `placeholder-text` | warning | No text is left as TODO, TBD, FIXME, lorem ipsum or `<insert ...>`. | SDR-CSO-FRR, SDR-CSX-KSI |
-| `unknown-id` | error | Every FedRAMP Rule (FRR) and KSI ID exists, with a suggestion for typos. | SDR-CSO-FRR, SDR-CSX-KSI |
-| `unknown-control` | warning | Every control ID is in FedRAMP's Rev5 control list. `AC-2(1)` and `AC-02-01` both work. | SDR-CSF-CTF |
+| `unknown-id` | error | Every FedRAMP Rule (FRR) and KSI ID exists, with a suggestion for typos. | SDR-CSO-FRR, SDR-CSX-KSI, SCN-CSO-INF |
+| `unknown-control` | warning | Every control ID is in FedRAMP's Rev5 control list. `AC-2(1)` and `AC-02-01` both work. | SDR-CSF-CTF, SCN-CSO-INF |
 | `duplicate-entry` | error | Each rule, KSI and control appears once. | SDR-CSO-FRR |
 | `ksi-coverage` | error | A 20x record covers every KSI its class requires, and a Class A record also covers 5 optional ones. | SDR-CSX-KSI, FRC-CLA-KSI |
 | `missing-statement` | error | Each KSI has implementation and validation statements, and each rule has the statements its class calls for. | SDR-CSO-FRR, SDR-CSX-KSI |

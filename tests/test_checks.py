@@ -81,6 +81,46 @@ def test_control_ids(
         assert finding.message.startswith(message)
 
 
+class TestImpactedControls:
+    """A change notification's impactedControls mixes KSI IDs and Rev5 control IDs."""
+
+    def findings(self, run: Linter, impacted: list[object]) -> list[tuple[str, str, str]]:
+        data = sample("significant-change-notifications")
+        data["impactedControls"] = impacted
+        return [(f.rule, format_path(f.path), f.message) for f in run(data)]
+
+    def test_sample_is_clean(self, run: Linter) -> None:
+        assert run(sample("significant-change-notifications")) == []
+
+    def test_each_entry_is_checked_against_its_own_list(self, run: Linter) -> None:
+        assert self.findings(run, ["ia-2(1)", "KSI-IAM-APN", "AC-99", " KSI-IAM-ELP "]) == [
+            (
+                "unknown-id",
+                "impactedControls[1]",
+                f'"KSI-IAM-APN" is not a KSI in FedRAMP {RELEASE}. Did you mean "KSI-IAM-APM"?',
+            ),
+            (
+                "unknown-control",
+                "impactedControls[2]",
+                f'"AC-99" is not in the FedRAMP Rev5 control list ({RELEASE}).',
+            ),
+        ]
+
+    def test_an_entry_that_is_neither(self, run: Linter) -> None:
+        assert self.findings(run, ["Identity federation"]) == [
+            (
+                "unknown-control",
+                "impactedControls[0]",
+                '"Identity federation" is not a KSI or NIST SP 800-53 control ID such as '
+                "KSI-IAM-ELP or AC-2.",
+            )
+        ]
+
+    def test_blank_and_non_string_entries_are_skipped(self, run: Linter) -> None:
+        # A non-string is the schema check's to report.
+        assert [rule for rule, _, _ in self.findings(run, ["", "  ", 7])] == ["schema"]
+
+
 def test_duplicate_entries_are_matched_after_normalizing(run: Linter, sdr: dict[str, Any]) -> None:
     sdr["securityControls"] = [{"controlId": "AC-2(1)"}, {"controlId": "AC-02-01"}]
     sdr["keySecurityIndicators"].append(dict(sdr["keySecurityIndicators"][0]))
