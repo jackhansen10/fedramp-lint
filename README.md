@@ -58,7 +58,8 @@ KSIs and controls a significant change notification lists as impacted are checke
 against the same lists.
 Reports, incident reports and change notifications are checked for dates that run
 backwards, and any date that records something already done, such as an update, a
-detection or a finished evaluation, is checked for being in the future.
+detection or a finished evaluation, is checked for being in the future. An Ongoing
+Certification Report is also checked for planning far enough ahead.
 
 | Rule | Severity | Checks that | Source |
 | --- | --- | --- | --- |
@@ -74,6 +75,7 @@ detection or a finished evaluation, is checked for being in the future.
 | `stale-evidence` | warning | Evidence was updated within `--max-evidence-age` days. Off unless you set it. | SDR-CSX-KSI |
 | `future-date` | error | No date of something that already happened, such as a last update, a detection or a finished evaluation, is in the future. Planned dates are not checked. | SDR-CSO-MTD, [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `date-order` | error | No report period, incident timeline or planned change ends before it starts, and no incident is detected before it started. | IEC-CSO-IIR, [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
+| `planning-horizon` | error | An Ongoing Certification Report's planned changes run at least 3 months past the end of its report period. | CCM-OCR-AVL |
 | `profile-mismatch` | warning, or error when overviews disagree | The overview's certification type and class agree with `--type`, `--class` and any other overview. | FRC-CSO-FCP |
 
 Two problems with a file as a whole are always reported: `json-syntax`, with the line

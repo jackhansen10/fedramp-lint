@@ -581,3 +581,50 @@ class TestDateOrder:
         applies_to = CHECKS["date-order"].applies_to
         assert applies_to is not None
         assert applies_to <= catalog.document_types().keys()
+
+
+class TestPlanningHorizon:
+    def horizon(self, run: Linter, data: dict[str, Any]) -> list[tuple[str, str]]:
+        return [(format_path(f.path), f.message) for f in run(data) if f.rule == "planning-horizon"]
+
+    def test_sample_plans_far_enough_ahead(self, run: Linter) -> None:
+        assert self.horizon(run, sample("ongoing-certification-report")) == []
+
+    def test_horizon_short_of_three_months(self, run: Linter) -> None:
+        data = sample("ongoing-certification-report")  # period ends 2026-06-30
+        data["plannedCertificationDataChanges"]["planningHorizonThrough"] = "2026-09-29"
+        assert self.horizon(run, data) == [
+            (
+                "plannedCertificationDataChanges.planningHorizonThrough",
+                "Planned changes are covered only through 2026-09-29. CCM-OCR-AVL asks for at "
+                "least the 3 months after the report period ends on 2026-06-30, through "
+                "2026-09-30.",
+            )
+        ]
+
+    def test_exactly_three_months_is_enough(self, run: Linter) -> None:
+        data = sample("ongoing-certification-report")
+        data["plannedCertificationDataChanges"]["planningHorizonThrough"] = "2026-09-30"
+        assert self.horizon(run, data) == []
+
+    def test_short_month_is_not_overshot(self, run: Linter) -> None:
+        # Three months after November 30 is the last day of February.
+        data = sample("ongoing-certification-report")
+        data["reportPeriod"] = {"from": "2026-09-01", "to": "2026-11-30"}
+        data["plannedCertificationDataChanges"]["planningHorizonThrough"] = "2027-02-28"
+        assert self.horizon(run, data) == []
+
+    @pytest.mark.parametrize("horizon", ["next quarter", None, 20261231])
+    def test_unreadable_dates_are_left_to_the_schema(self, run: Linter, horizon: object) -> None:
+        data = sample("ongoing-certification-report")
+        data["plannedCertificationDataChanges"]["planningHorizonThrough"] = horizon
+        assert self.horizon(run, data) == []
+
+    def test_fields_are_dates_in_the_schema(self) -> None:
+        # Also catches a field renamed by the weekly refresh.
+        schema = catalog.document_types()["ongoing-certification-report"].schema
+        for pattern in (
+            ("plannedCertificationDataChanges", "planningHorizonThrough"),
+            ("reportPeriod", "to"),
+        ):
+            assert _schema_at(schema, pattern).get("format") == "date"
