@@ -217,6 +217,46 @@ def _unknown_control(value: str, expected: str, ctx: Context) -> str | None:
 # -- Security Decision Record ----------------------------------------------------
 
 
+# The schema describes portNumber as one port, or a range written "start-end".
+_PORT = re.compile(r"([0-9]+)(?:-([0-9]+))?")
+_HIGHEST_PORT = 65535
+
+
+@check(
+    "port-number",
+    severity=Severity.ERROR,
+    summary="Every port number is a single port from 1 to 65535 or a range written start-end.",
+    reference="github.com/FedRAMP/schemas",
+    applies_to=[SDR],
+)
+def port_number(doc: Document, ctx: Context) -> Iterator[Issue]:
+    for index, entry in _entries(doc.data, "portsAndProtocols"):
+        value = entry.get("portNumber")
+        if not isinstance(value, str):
+            continue
+        message = _port_problem(value)
+        if message:
+            yield Issue(("portsAndProtocols", index, "portNumber"), message)
+
+
+def _port_problem(value: str) -> str | None:
+    match = _PORT.fullmatch(value.strip())
+    if match is None:
+        if "," in value:
+            return (
+                f'"{value}" lists more than one port. Give each port its own entry, or write '
+                "a range as start-end, such as 8000-8100."
+            )
+        return f'"{value}" is not a port number or a range such as 8000-8100.'
+    ports = [int(group) for group in match.groups() if group is not None]
+    for port in ports:
+        if not 1 <= port <= _HIGHEST_PORT:
+            return f"{port} is not a port number; ports run from 1 to {_HIGHEST_PORT}."
+    if len(ports) == 2 and ports[1] < ports[0]:
+        return f'"{value}" is a range that ends before it starts.'
+    return None
+
+
 @check(
     "duplicate-entry",
     severity=Severity.ERROR,
