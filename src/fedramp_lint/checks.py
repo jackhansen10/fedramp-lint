@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from . import catalog
 from .catalog import CERTIFICATION_PACKAGE_OVERVIEW as CPO
 from .catalog import SECURITY_DECISION_RECORD as SDR
+from .catalog import SIGNIFICANT_CHANGE_NOTIFICATIONS as SCN
 from .model import JsonPath, Severity, format_path
 from .ruleset import CLASSES, TYPES, Ruleset, canonical_control_id, choice
 from .source import SourceFile
@@ -24,6 +25,8 @@ CLASS_A_RULE = "FRC-CLA-KSI"
 # The lists of rules and KSIs in a record, and the field holding each entry's ID.
 _RULES = ("fedRampRequirements", "frrID")
 _KSIS = ("keySecurityIndicators", "ksiId")
+# A change notification lists the KSIs and Rev5 controls it affects in one list.
+_IMPACTED = "impactedControls"
 # TODO and friends only in capitals: lower-case "todo" turns up in real names and URLs.
 _PLACEHOLDER = re.compile(r"\b(?:TODO|TBD|FIXME)\b|(?i:lorem ipsum|[<\[]\s*insert\b)")
 
@@ -137,15 +140,15 @@ def placeholder_text(doc: Document, ctx: Context) -> Iterator[Issue]:
             yield Issue(path, f'Text still contains the placeholder "{match[0]}".')
 
 
-# -- Security Decision Record ----------------------------------------------------
+# -- Security Decision Record and change notifications -------------------------
 
 
 @check(
     "unknown-id",
     severity=Severity.ERROR,
-    summary="Every FedRAMP Rule and KSI ID in the record exists in the FedRAMP rules.",
-    reference="SDR-CSO-FRR, SDR-CSX-KSI",
-    applies_to=[SDR],
+    summary="Every FedRAMP Rule and KSI ID exists in the FedRAMP rules.",
+    reference="SDR-CSO-FRR, SDR-CSX-KSI, SCN-CSO-INF",
+    applies_to=[SDR, SCN],
 )
 def unknown_id(doc: Document, ctx: Context) -> Iterator[Issue]:
     lists = (
@@ -154,34 +157,63 @@ def unknown_id(doc: Document, ctx: Context) -> Iterator[Issue]:
     )
     for (list_key, id_key), kind, known in lists:
         for index, raw, value in _ids(doc.data, list_key, id_key):
-            if value not in known:
-                message = f'"{raw}" is not a {kind} in FedRAMP {ctx.ruleset.release}.'
-                close = difflib.get_close_matches(value.upper(), known, n=1, cutoff=0.75)
-                if close:
-                    message += f' Did you mean "{close[0]}"?'
+            message = _unknown_id(raw, value, kind, known, ctx)
+            if message:
                 yield Issue((list_key, index, id_key), message)
+    for index, raw in _impacted(doc.data):
+        if _is_ksi(raw):
+            message = _unknown_id(raw, raw.strip(), "KSI", ctx.ruleset.indicators.keys(), ctx)
+            if message:
+                yield Issue((_IMPACTED, index), message)
+
+
+def _unknown_id(
+    raw: str, value: str, kind: str, known: Collection[str], ctx: Context
+) -> str | None:
+    if value in known:
+        return None
+    message = f'"{raw}" is not a {kind} in FedRAMP {ctx.ruleset.release}.'
+    close = difflib.get_close_matches(value.upper(), known, n=1, cutoff=0.75)
+    if close:
+        message += f' Did you mean "{close[0]}"?'
+    return message
 
 
 @check(
     "unknown-control",
     severity=Severity.WARNING,
     summary="Every security control ID is a control in FedRAMP's Rev5 control list.",
-    reference="SDR-CSF-CTF",
-    applies_to=[SDR],
+    reference="SDR-CSF-CTF, SCN-CSO-INF",
+    applies_to=[SDR, SCN],
 )
 def unknown_control(doc: Document, ctx: Context) -> Iterator[Issue]:
     for index, entry in _entries(doc.data, "securityControls"):
         value = entry.get("controlId")
-        if not isinstance(value, str):
-            continue
-        canonical = canonical_control_id(value)
-        if canonical is None:
-            message = f'"{value}" is not a NIST SP 800-53 control ID such as AC-2 or AC-2(1).'
-        elif canonical not in ctx.ruleset.controls:
-            message = f'"{value}" is not in the FedRAMP Rev5 control list ({ctx.ruleset.release}).'
-        else:
-            continue
-        yield Issue(("securityControls", index, "controlId"), message)
+        if isinstance(value, str):
+            message = _unknown_control(value, _CONTROL_EXAMPLE, ctx)
+            if message:
+                yield Issue(("securityControls", index, "controlId"), message)
+    for index, value in _impacted(doc.data):
+        if not _is_ksi(value):
+            message = _unknown_control(value, _IMPACTED_EXAMPLE, ctx)
+            if message:
+                yield Issue((_IMPACTED, index), message)
+
+
+_CONTROL_EXAMPLE = "a NIST SP 800-53 control ID such as AC-2 or AC-2(1)"
+_IMPACTED_EXAMPLE = "a KSI or NIST SP 800-53 control ID such as KSI-IAM-ELP or AC-2"
+
+
+def _unknown_control(value: str, expected: str, ctx: Context) -> str | None:
+    canonical = canonical_control_id(value)
+    if canonical is None:
+        return f'"{value}" is not {expected}.'
+    if canonical not in ctx.ruleset.controls:
+        return f'"{value}" is not in the FedRAMP Rev5 control list ({ctx.ruleset.release}).'
+    return None
+
+
+# -- Security Decision Record ----------------------------------------------------
 
 
 @check(
@@ -512,6 +544,19 @@ def _ids(data: object, list_key: str, id_key: str) -> Iterator[tuple[int, str, s
         value = entry.get(id_key)
         if isinstance(value, str):
             yield index, value, value.strip()
+
+
+def _impacted(data: object) -> Iterator[tuple[int, str]]:
+    """The non-blank KSI and control IDs a change notification lists as impacted."""
+    items = data.get(_IMPACTED) if isinstance(data, dict) else None
+    if isinstance(items, list):
+        for index, item in enumerate(items):
+            if isinstance(item, str) and item.strip():
+                yield index, item
+
+
+def _is_ksi(value: str) -> bool:
+    return value.strip().upper().startswith("KSI-")
 
 
 def _required_fields(doc: Document, list_key: str) -> frozenset[str]:

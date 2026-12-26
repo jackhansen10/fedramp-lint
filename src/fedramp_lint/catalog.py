@@ -13,6 +13,7 @@ from typing import Any
 COMMON_DEFINITIONS = "common-definitions"
 CERTIFICATION_PACKAGE_OVERVIEW = "certification-package-overview"
 SECURITY_DECISION_RECORD = "security-decision-record"
+SIGNIFICANT_CHANGE_NOTIFICATIONS = "significant-change-notifications"
 
 _FILENAME = re.compile(r"^fedramp-(?P<key>.+)-schema-\d{4}-\d{2}-\d{2}\.json$")
 
