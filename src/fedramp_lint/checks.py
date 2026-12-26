@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import difflib
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
@@ -480,6 +481,35 @@ def date_order(doc: Document, ctx: Context) -> Iterator[Issue]:
                 yield Issue(end_path, f"{end} is before {format_path(start_path)} {start}.")
 
 
+# CCM-OCR-AVL: an Ongoing Certification Report summarizes planned changes "during at
+# least the next 3 months", which the schema counts from the end of the report period.
+PLANNING_MONTHS = 3
+
+
+@check(
+    "planning-horizon",
+    severity=Severity.ERROR,
+    summary="An Ongoing Certification Report plans at least 3 months past its report period.",
+    reference="CCM-OCR-AVL",
+    applies_to=["ongoing-certification-report"],
+)
+def planning_horizon(doc: Document, ctx: Context) -> Iterator[Issue]:
+    path = ("plannedCertificationDataChanges", "planningHorizonThrough")
+    horizon = next((value for _, value in _values(doc.data, path)), None)
+    end = next((value for _, value in _values(doc.data, ("reportPeriod", "to"))), None)
+    horizon_day, end_day = _parse_date(horizon), _parse_date(end)
+    if horizon_day is None or end_day is None:
+        return  # missing or malformed, which the schema check reports
+    due = _add_months(end_day, PLANNING_MONTHS)
+    if horizon_day < due:
+        yield Issue(
+            path,
+            f"Planned changes are covered only through {horizon}. CCM-OCR-AVL asks for at "
+            f"least the {PLANNING_MONTHS} months after the report period ends on {end}, "
+            f"through {due}.",
+        )
+
+
 # -- Certification Package Overview --------------------------------------------
 
 
@@ -612,6 +642,24 @@ def _parse_moment(value: str) -> datetime | None:
         return datetime.fromisoformat(value.upper())
     except ValueError:
         return None
+
+
+def _parse_date(value: object) -> date | None:
+    """A calendar date written as YYYY-MM-DD, the schemas' "date" format."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _add_months(day: date, months: int) -> date:
+    """The same day ``months`` later, or the last day of that month if it is shorter."""
+    year, month = divmod(day.month - 1 + months, 12)
+    year += day.year
+    last = calendar.monthrange(year, month + 1)[1]
+    return day.replace(year=year, month=month + 1, day=min(day.day, last))
 
 
 def _parse_day(value: object) -> date | None:
