@@ -60,6 +60,38 @@ def test_unknown_rule_id(run: Linter, sdr: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
+    ("port", "message"),
+    [
+        ("443", None),
+        ("8000-8100", None),
+        (" 22 ", None),
+        ("443/tcp", '"443/tcp" is not a port number or a range such as 8000-8100.'),
+        ("HTTPS", '"HTTPS" is not a port number or a range such as 8000-8100.'),
+        ("", '"" is not a port number or a range such as 8000-8100.'),
+        ("443, 8443", '"443, 8443" lists more than one port. Give each port its own entry,'),
+        ("0", "0 is not a port number; ports run from 1 to 65535."),
+        ("49152-70000", "70000 is not a port number; ports run from 1 to 65535."),
+        ("8100-8000", '"8100-8000" is a range that ends before it starts.'),
+    ],
+)
+def test_port_numbers(run: Linter, sdr: dict[str, Any], port: str, message: str | None) -> None:
+    sdr["portsAndProtocols"] = [{"serviceName": "Web", "portNumber": port}]
+    findings = run(sdr)
+    if message is None:
+        assert findings == []
+    else:
+        [finding] = findings
+        assert finding.rule == "port-number"
+        assert format_path(finding.path) == "portsAndProtocols[0].portNumber"
+        assert finding.message.startswith(message)
+
+
+def test_fedramp_sample_ports_are_valid(run: Linter) -> None:
+    findings = run(sample("security-decision-record"))
+    assert "port-number" not in rules(findings)
+
+
+@pytest.mark.parametrize(
     ("control_id", "message"),
     [
         ("AC-2", None),

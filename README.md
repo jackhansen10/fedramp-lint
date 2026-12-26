@@ -68,6 +68,7 @@ Certification Report is also checked for planning far enough ahead.
 | `placeholder-text` | warning | No text is left as TODO, TBD, FIXME, lorem ipsum or `<insert ...>`. | SDR-CSO-FRR, SDR-CSX-KSI |
 | `unknown-id` | error | Every FedRAMP Rule (FRR) and KSI ID exists, with a suggestion for typos. | SDR-CSO-FRR, SDR-CSX-KSI, SCN-CSO-INF |
 | `unknown-control` | warning | Every control ID is in FedRAMP's Rev5 control list. `AC-2(1)` and `AC-02-01` both work. | SDR-CSF-CTF, SCN-CSO-INF |
+| `port-number` | error | Every port is a single port from 1 to 65535 or a range written `start-end`. | [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `duplicate-entry` | error | Each rule, KSI and control appears once. | SDR-CSO-FRR |
 | `ksi-coverage` | error | A 20x record covers every KSI its class requires, and a Class A record also covers 5 optional ones. | SDR-CSX-KSI, FRC-CLA-KSI |
 | `missing-statement` | error | Each KSI has implementation and validation statements, and each rule has the statements its class calls for. | SDR-CSO-FRR, SDR-CSX-KSI |
