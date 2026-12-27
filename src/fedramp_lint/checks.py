@@ -550,6 +550,50 @@ def planning_horizon(doc: Document, ctx: Context) -> Iterator[Issue]:
         )
 
 
+# Where each document keeps its vulnerability records, as VER-RPT-VDT describes them.
+_VULNERABILITIES: dict[str, tuple[JsonPath, ...]] = {
+    "vulnerability-detail-report": (("vulnerabilities", "*"),),
+    "accepted-vulnerability-info": (("acceptedVulnerabilities", "*", "vulnerabilityDetail"),),
+    "historical-ver-activity": (
+        ("activeVulnerabilities", "*"),
+        ("acceptedVulnerabilities", "*", "vulnerabilityDetail"),
+    ),
+}
+
+
+@check(
+    "pain-reduction",
+    severity=Severity.ERROR,
+    summary="A vulnerability's projected next reduction targets an N-rating below its current one.",
+    reference="VER-RPT-VDT",
+    applies_to=_VULNERABILITIES,
+)
+def pain_reduction(doc: Document, ctx: Context) -> Iterator[Issue]:
+    for pattern in _VULNERABILITIES[doc.type.key]:
+        for path, vulnerability in _values(doc.data, pattern):
+            if not isinstance(vulnerability, dict):
+                continue
+            planned = vulnerability.get("projectedNextReduction")
+            if not isinstance(planned, dict):
+                continue
+            current = _rating(vulnerability.get("currentRating"))
+            target = _rating(planned.get("targetRating"))
+            if current is not None and target is not None and target >= current:
+                yield Issue(
+                    (*path, "projectedNextReduction", "targetRating"),
+                    f"The next reduction targets N{target}, which is no lower than the "
+                    f"current rating of N{current}.",
+                )
+
+
+def _rating(value: object) -> int | None:
+    """An N-rating from N0 to N5. Anything else is left to the schema check."""
+    # bool is an int in Python, but not a rating.
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 5:
+        return value
+    return None
+
+
 # -- Certification Package Overview --------------------------------------------
 
 

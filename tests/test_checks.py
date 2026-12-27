@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from fedramp_lint import catalog
-from fedramp_lint.checks import _PAST_DATES, CHECKS, Profile
+from fedramp_lint.checks import _PAST_DATES, _VULNERABILITIES, CHECKS, Profile
 from fedramp_lint.linter import Options, lint
 from fedramp_lint.model import JsonPath, Severity, format_path
 
@@ -660,3 +660,53 @@ class TestPlanningHorizon:
             ("reportPeriod", "to"),
         ):
             assert _schema_at(schema, pattern).get("format") == "date"
+
+
+class TestPainReduction:
+    def reductions(self, run: Linter, data: dict[str, Any]) -> list[tuple[str, str]]:
+        return [(format_path(f.path), f.message) for f in run(data) if f.rule == "pain-reduction"]
+
+    @pytest.mark.parametrize("name", sorted(CHECKS["pain-reduction"].applies_to or ()))
+    def test_samples_reduce(self, run: Linter, name: str) -> None:
+        assert self.reductions(run, sample(name)) == []
+
+    @pytest.mark.parametrize("target", [2, 3])
+    def test_reduction_that_does_not_lower(self, run: Linter, target: int) -> None:
+        data = sample("vulnerability-detail-report")  # currentRating 2
+        data["vulnerabilities"][0]["projectedNextReduction"]["targetRating"] = target
+        assert self.reductions(run, data) == [
+            (
+                "vulnerabilities[0].projectedNextReduction.targetRating",
+                f"The next reduction targets N{target}, which is no lower than the current "
+                "rating of N2.",
+            )
+        ]
+
+    def test_accepted_vulnerability_history(self, run: Linter) -> None:
+        data = sample("historical-ver-activity")
+        detail = data["acceptedVulnerabilities"][0]["vulnerabilityDetail"]  # currentRating 1
+        detail["projectedNextReduction"] = {
+            "estimatedAt": "2026-07-01T00:00:00Z",
+            "targetRating": 1,
+        }
+        assert self.reductions(run, data) == [
+            (
+                "acceptedVulnerabilities[0].vulnerabilityDetail.projectedNextReduction.targetRating",
+                "The next reduction targets N1, which is no lower than the current rating of N1.",
+            )
+        ]
+
+    @pytest.mark.parametrize("target", [7, -1, True, "N3", None])
+    def test_invalid_ratings_are_left_to_the_schema(self, run: Linter, target: object) -> None:
+        data = sample("vulnerability-detail-report")
+        data["vulnerabilities"][0]["projectedNextReduction"]["targetRating"] = target
+        assert self.reductions(run, data) == []
+
+    def test_fields_are_ratings_in_the_schema(self) -> None:
+        # Also catches a document type or field renamed by the weekly refresh.
+        for name, patterns in _VULNERABILITIES.items():
+            schema = catalog.document_types()[name].schema
+            for pattern in patterns:
+                for field in (("currentRating",), ("projectedNextReduction", "targetRating")):
+                    subschema = _schema_at(schema, (*pattern, *field))
+                    assert subschema["$ref"].endswith("/$defs/nRating")
