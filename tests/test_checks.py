@@ -710,3 +710,50 @@ class TestPainReduction:
                 for field in (("currentRating",), ("projectedNextReduction", "targetRating")):
                     subschema = _schema_at(schema, (*pattern, *field))
                     assert subschema["$ref"].endswith("/$defs/nRating")
+
+
+class TestDuplicateVulnerability:
+    def duplicates(self, run: Linter, data: dict[str, Any]) -> list[tuple[str, str]]:
+        return [
+            (format_path(f.path), f.message)
+            for f in run(data)
+            if f.rule == "duplicate-vulnerability"
+        ]
+
+    @pytest.mark.parametrize("name", sorted(CHECKS["duplicate-vulnerability"].applies_to or ()))
+    def test_samples_have_unique_ids(self, run: Linter, name: str) -> None:
+        assert self.duplicates(run, sample(name)) == []
+
+    def test_repeated_id_after_stripping(self, run: Linter) -> None:
+        data = sample("vulnerability-detail-report")
+        data["vulnerabilities"][1]["providerTrackingId"] = " MOCP-VULN-2026-0128 "
+        assert self.duplicates(run, data) == [
+            (
+                "vulnerabilities[1].providerTrackingId",
+                'Tracking ID " MOCP-VULN-2026-0128 " is already used by vulnerabilities[0].',
+            )
+        ]
+
+    def test_id_both_active_and_accepted(self, run: Linter) -> None:
+        data = sample("historical-ver-activity")
+        data["activeVulnerabilities"][0]["providerTrackingId"] = "MOCP-VULN-2026-0132"
+        assert self.duplicates(run, data) == [
+            (
+                "acceptedVulnerabilities[0].vulnerabilityDetail.providerTrackingId",
+                'Tracking ID "MOCP-VULN-2026-0132" is already used by activeVulnerabilities[0].',
+            )
+        ]
+
+    @pytest.mark.parametrize("value", ["", "  ", 128, None])
+    def test_blank_and_non_string_ids_are_skipped(self, run: Linter, value: object) -> None:
+        data = sample("vulnerability-detail-report")
+        for vulnerability in data["vulnerabilities"]:
+            vulnerability["providerTrackingId"] = value
+        assert self.duplicates(run, data) == []
+
+    def test_field_is_the_tracking_id_in_the_schema(self) -> None:
+        # Also catches a field renamed by the weekly refresh.
+        for name, patterns in _VULNERABILITIES.items():
+            schema = catalog.document_types()[name].schema
+            for pattern in patterns:
+                assert _schema_at(schema, (*pattern, "providerTrackingId"))["type"] == "string"

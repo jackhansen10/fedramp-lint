@@ -80,6 +80,7 @@ Certification Report is also checked for planning far enough ahead.
 | `date-order` | error | No report period, incident timeline or planned change ends before it starts, and no incident is detected before it started. | IEC-CSO-IIR, [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `planning-horizon` | error | An Ongoing Certification Report's planned changes run at least 3 months past the end of its report period. | CCM-OCR-AVL |
 | `pain-reduction` | error | A vulnerability's projected next reduction targets an N-rating below its current one. | VER-RPT-VDT |
+| `duplicate-vulnerability` | error | No two vulnerability records share a provider tracking ID, including across the active and accepted lists of a historical snapshot. | VER-RPT-VDT, VER-RPT-AVI |
 | `profile-mismatch` | warning, or error when overviews disagree | The overview's certification type and class agree with `--type`, `--class` and any other overview. | FRC-CSO-FCP |
 
 Two problems with a file as a whole are always reported: `json-syntax`, with the line

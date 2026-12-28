@@ -594,6 +594,29 @@ def _rating(value: object) -> int | None:
     return None
 
 
+@check(
+    "duplicate-vulnerability",
+    severity=Severity.ERROR,
+    summary="Each vulnerability's tracking ID appears only once in the report.",
+    reference="VER-RPT-VDT, VER-RPT-AVI",
+    applies_to=_VULNERABILITIES,
+)
+def duplicate_vulnerability(doc: Document, ctx: Context) -> Iterator[Issue]:
+    # One record per vulnerability. A historical snapshot splits them into active and
+    # accepted lists, so an ID in both is a contradiction as well as a repeat.
+    first_seen: dict[str, JsonPath] = {}
+    for pattern in _VULNERABILITIES[doc.type.key]:
+        for path, raw in _values(doc.data, (*pattern, "providerTrackingId")):
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            key = raw.strip()
+            if key in first_seen:
+                earlier = format_path(first_seen[key][:-1])
+                yield Issue(path, f'Tracking ID "{raw}" is already used by {earlier}.')
+            else:
+                first_seen[key] = path
+
+
 # -- Certification Package Overview --------------------------------------------
 
 
