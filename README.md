@@ -16,10 +16,10 @@ It runs offline against bundled copies of FedRAMP's data, depends only on
 
 ## Quick start
 
-Requires Python 3.11 or newer. It isn't on PyPI yet, so install it from GitHub:
+Requires Python 3.11 or newer. Install it from PyPI:
 
 ```console
-$ pipx install git+https://github.com/jackhansen10/fedramp-lint
+$ pipx install fedramp-lint
 $ fedramp-lint path/to/package/
 ```
 
@@ -42,8 +42,10 @@ examples/broken/security-decision-record.json:80:19: error: keySecurityIndicator
 9 errors, 2 warnings in 1 file.
 ```
 
-[`examples/broken`](examples/broken) has a broken overview to go with that record, and
-[`examples/valid`](examples/valid) shows a clean Class A package.
+[`examples/broken`](https://github.com/jackhansen10/fedramp-lint/tree/main/examples/broken)
+has a broken overview to go with that record, and
+[`examples/valid`](https://github.com/jackhansen10/fedramp-lint/tree/main/examples/valid)
+shows a clean Class A package.
 
 The exit code is 0 when nothing reaches the `--fail-on` severity (`error` by default),
 1 when something does, and 2 for a usage error. Finding no FedRAMP documents at all
@@ -149,7 +151,7 @@ point at. `--format json` gives the same findings as plain JSON for other tools.
 ```yaml
 repos:
   - repo: https://github.com/jackhansen10/fedramp-lint
-    rev: v0.1.0
+    rev: v0.2.0
     hooks:
       - id: fedramp-lint
         args: [package/]
@@ -163,7 +165,8 @@ checked against the class in its overview. Flags such as `--class` or `--fail-on
 ## FedRAMP data
 
 The schemas and the Consolidated Rules are bundled, so results don't change under you
-and nothing is fetched at run time. [PROVENANCE.md](src/fedramp_lint/data/PROVENANCE.md)
+and nothing is fetched at run time.
+[PROVENANCE.md](https://github.com/jackhansen10/fedramp-lint/blob/main/src/fedramp_lint/data/PROVENANCE.md)
 records the release and the exact commits. A weekly job opens a pull request when
 FedRAMP publishes a change; if you need a rules release before it lands, pass it with
 `--rules`.
@@ -174,10 +177,10 @@ catch, so reviewers can spend their time on the rest.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup and how to add a
-check.
+[CONTRIBUTING.md](https://github.com/jackhansen10/fedramp-lint/blob/main/CONTRIBUTING.md)
+covers the development setup and how to add a check.
 
 ## License
 
-[Apache-2.0](LICENSE). The bundled FedRAMP data is a US government work in the public
-domain.
+[Apache-2.0](https://github.com/jackhansen10/fedramp-lint/blob/main/LICENSE). The bundled FedRAMP
+data is a US government work in the public domain.
