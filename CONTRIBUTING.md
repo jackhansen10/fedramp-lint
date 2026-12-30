@@ -64,7 +64,8 @@ environment, checks that its version matches the tag and that it lints the examp
 correctly with the bundled rules and schemas, then publishes to PyPI and creates a
 GitHub release with the same files.
 
-1. Bump `__version__` in `src/fedramp_lint/__init__.py` in a pull request.
+1. Bump `__version__` in `src/fedramp_lint/__init__.py`, and the pre-commit `rev` in
+   `README.md`, in a pull request.
 2. Once it's merged, tag the merge commit and push the tag:
 
    ```console
@@ -74,9 +75,7 @@ GitHub release with the same files.
 
 PyPI accepts the upload through
 [trusted publishing](https://docs.pypi.org/trusted-publishers/), so the repository
-holds no PyPI token. Before the first release, add a pending publisher on PyPI for
-project `fedramp-lint`, repository `jackhansen10/fedramp-lint`, workflow `release.yml`
-and environment `pypi`, and create the `pypi` environment under the repository's
-settings with yourself as a required reviewer, so a pushed tag waits for approval
-before anything is published. `v0.1.0` was tagged before this workflow existed, so the
-first release to reach PyPI is the next version.
+holds no PyPI token. The publisher is registered for workflow `release.yml` and
+environment `pypi`, and that environment has a required reviewer, so a pushed tag
+waits for approval before anything is published. `v0.1.0` was tagged before this
+workflow existed; `v0.2.0` is the first release on PyPI.
