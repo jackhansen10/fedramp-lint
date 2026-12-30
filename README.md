@@ -68,6 +68,7 @@ Certification Report is also checked for planning far enough ahead.
 | `schema` | error | The document matches FedRAMP's JSON Schema for its type. | [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |
 | `duplicate-key` | error | No object repeats a key. | RFC 8259, section 4 |
 | `placeholder-text` | warning | No text is left as TODO, TBD, FIXME, lorem ipsum or `<insert ...>`. | SDR-CSO-FRR, SDR-CSX-KSI |
+| `unreachable-url` | warning | No link points at a local file, `localhost`, a private IP address, or a `.internal`, `.local` or `home.arpa` host that reviewers can't reach. | CDS-TRC-PAC, SDR-CSO-FRR |
 | `unknown-id` | error | Every FedRAMP Rule (FRR) and KSI ID exists, with a suggestion for typos. | SDR-CSO-FRR, SDR-CSX-KSI, SCN-CSO-INF |
 | `unknown-control` | warning | Every control ID is in FedRAMP's Rev5 control list. `AC-2(1)` and `AC-02-01` both work. | SDR-CSF-CTF, SCN-CSO-INF |
 | `port-number` | error | Every port is a single port from 1 to 65535 or a range written `start-end`. | [FedRAMP/schemas](https://github.com/FedRAMP/schemas) |

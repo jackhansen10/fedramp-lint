@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import calendar
 import difflib
+import ipaddress
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 
 from . import catalog
 from .catalog import CERTIFICATION_PACKAGE_OVERVIEW as CPO
@@ -139,6 +141,60 @@ def placeholder_text(doc: Document, ctx: Context) -> Iterator[Issue]:
         match = _PLACEHOLDER.search(text)
         if match:
             yield Issue(path, f'Text still contains the placeholder "{match[0]}".')
+
+
+# A link anywhere in a string, up to whitespace or the punctuation that usually ends one.
+_URL = re.compile(r"\b(?:https?|file)://[^\s\"'<>()]+", re.IGNORECASE)
+# Special-use domains that only resolve inside the provider's own network: .local
+# (RFC 6762), home.arpa (RFC 8375) and .internal, which ICANN reserved for private use.
+_LOCAL_SUFFIXES = (".local", ".home.arpa", ".internal")
+_PRIVATE_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")
+)
+
+
+@check(
+    "unreachable-url",
+    severity=Severity.WARNING,
+    summary="No link points at a local file, localhost, a private address or an internal host.",
+    reference="CDS-TRC-PAC, SDR-CSO-FRR",
+)
+def unreachable_url(doc: Document, ctx: Context) -> Iterator[Issue]:
+    for path, text in _strings(doc.data, ()):
+        for match in _URL.finditer(text):
+            url = match[0].rstrip(".,;:")
+            where = _unreachable(url)
+            if where:
+                yield Issue(
+                    path,
+                    f'"{url}" points at {where}. FedRAMP and agency reviewers can\'t open it, '
+                    "so link to a copy they can reach, such as one in your trust center.",
+                )
+
+
+def _unreachable(url: str) -> str | None:
+    """What makes ``url`` reachable only from the provider's side, if anything."""
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").rstrip(".")
+    except ValueError:
+        return None  # malformed, which the schema check reports where a URI is required
+    if parts.scheme == "file":  # urlsplit lowercases the scheme
+        return "a local file"
+    if host == "localhost" or host.endswith(".localhost"):
+        return f"{host}, the machine the link is opened on"
+    if host.endswith(_LOCAL_SUFFIXES):
+        return f"{host}, a name that only resolves inside your own network"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if address.is_loopback or address.is_unspecified:
+        return f"{host}, the machine the link is opened on"
+    if address.is_link_local or any(address in network for network in _PRIVATE_NETWORKS):
+        return f"{host}, a private network address"
+    return None
 
 
 # -- Security Decision Record and change notifications -------------------------
