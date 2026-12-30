@@ -401,6 +401,58 @@ def test_placeholder_needs_a_whole_word(run: Linter, sdr: dict[str, Any], text: 
     assert run(sdr) == []
 
 
+@pytest.mark.parametrize(
+    ("url", "where"),
+    [
+        ("file:///Users/ops/evidence/mfa.json", "a local file"),
+        ("http://localhost:3000/d/mfa", "localhost, the machine the link is opened on"),
+        ("http://127.0.0.1/mfa", "127.0.0.1, the machine the link is opened on"),
+        ("https://10.20.0.5/mfa", "10.20.0.5, a private network address"),
+        ("https://[fd00::5]/mfa", "fd00::5, a private network address"),
+        ("http://169.254.169.254/latest", "169.254.169.254, a private network address"),
+        (
+            "https://grafana.ops.internal/d/mfa",
+            "grafana.ops.internal, a name that only resolves inside your own network",
+        ),
+    ],
+)
+def test_unreachable_evidence_location(
+    run: Linter, sdr: dict[str, Any], url: str, where: str
+) -> None:
+    sdr["keySecurityIndicators"][1]["ksiEvidence"][0]["evidenceLocation"] = url
+    [finding] = run(sdr)
+    assert finding.rule == "unreachable-url"
+    assert format_path(finding.path) == "keySecurityIndicators[1].ksiEvidence[0].evidenceLocation"
+    assert finding.message.startswith(f'"{url}" points at {where}. ')
+
+
+def test_unreachable_url_inside_text(run: Linter, sdr: dict[str, Any]) -> None:
+    sdr["fedRampRequirements"][0]["frrImplementation"] = [
+        "Dashboards at http://Grafana.LOCAL:3000/d/x, and the runbook at https://10.0.0.8."
+    ]
+    findings = run(sdr)
+    assert [f.message.split(" points")[0] for f in findings] == [
+        '"http://Grafana.LOCAL:3000/d/x"',
+        '"https://10.0.0.8"',
+    ]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://trust.example.com/ksi/mfa",
+        "https://8.8.8.8/status",
+        "https://local.example.com/mfa",
+        "https://internal.example.com/mfa",
+        "https://172.32.0.1/mfa",
+        "http://[not-an-address/mfa",
+    ],
+)
+def test_reachable_url(run: Linter, sdr: dict[str, Any], url: str) -> None:
+    sdr["metadata"]["updateSource"] = url
+    assert "unreachable-url" not in rules(run(sdr))
+
+
 def test_evidence_without_location_or_text(run: Linter, sdr: dict[str, Any]) -> None:
     evidence = sdr["keySecurityIndicators"][1]["ksiEvidence"][0]
     evidence["evidenceText"] = ""
